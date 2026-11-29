@@ -777,6 +777,164 @@ def _compute_similar_samples(candles: List[Dict[str, Any]], window: int = 15, ho
     }
 
 
+def evaluate_plan_risk_gate(
+    side: str,
+    price: float,
+    entry_low: float,
+    entry_high: float,
+    stop_loss: float,
+    t1: float,
+    t2: float,
+    atr14: float,
+    dual_ma: Dict[str, Any] = None,
+    htf_lock: Dict[str, Any] = None,
+    crash_lock: bool = False,
+) -> Dict[str, Any]:
+    """Deterministic monotonic hard risk gate (GO -> GO_SMALLER -> NO_GO). Never loosens a stricter rule."""
+    order = {"NO_GO": 0, "GO_SMALLER": 1, "GO": 2}
+    verdict = "GO"
+    size_factor = 1.0
+    reasons_zh: List[str] = []
+    reasons_en: List[str] = []
+
+    def downgrade(target: str, factor: float, rz: str, re: str) -> None:
+        nonlocal verdict, size_factor
+        if order[target] < order[verdict]:
+            verdict = target
+        size_factor = min(size_factor, factor)
+        if rz not in reasons_zh:
+            reasons_zh.append(rz)
+        if re not in reasons_en:
+            reasons_en.append(re)
+
+    entry_mid = (entry_low + entry_high) / 2.0
+    risk_dist = abs(entry_mid - stop_loss)
+    rr_t1 = round(abs(t1 - entry_mid) / risk_dist, 2) if risk_dist > 0 else 0.0
+    rr_t2 = round(abs(t2 - entry_mid) / risk_dist, 2) if risk_dist > 0 else 0.0
+    stop_atr = round(risk_dist / atr14, 2) if atr14 > 0 else 1.0
+    chase_atr = round(abs(price - entry_mid) / atr14, 2) if atr14 > 0 else 0.0
+
+    fast_val = float((dual_ma or {}).get("fast_val") or 0.0)
+    ma_gap_pct = round((price - fast_val) / fast_val * 100.0, 2) if fast_val > 0 else 0.0
+    ma_trend = (dual_ma or {}).get("trend", "")
+
+    # 1. Geometry validity
+    geom_ok = (stop_loss < entry_mid < t1) if side == "bull" else (t1 < entry_mid < stop_loss)
+    if (not geom_ok) or risk_dist <= 0:
+        downgrade("NO_GO", 0.0, "入场/止损/目标价位倒挂", "Invalid entry/stop/target levels")
+
+    # 2. Crash breaker
+    if side == "bull" and crash_lock:
+        downgrade("NO_GO", 0.0, "触发暴跌熔断 · 禁接飞刀", "Crash lock active · no knife catching")
+
+    # 3. Trend & HTF alignment
+    if side == "bull":
+        if ma_trend in ("bearish", "rebound"):
+            downgrade("NO_GO", 0.0, "20/60 空头排列 · 禁逆势抄底", "20/60 bearish · do not catch falling knife")
+        elif ma_trend == "tangled":
+            downgrade("GO_SMALLER", 0.5, "均线缠绕震荡 · 仅限轻仓", "MAs tangled · cut size 50%")
+        if htf_lock and htf_lock.get("locked"):
+            iv_zh = htf_lock.get("interval_zh", "大周期")
+            iv_en = str(htf_lock.get("interval", "HTF")).upper()
+            downgrade("NO_GO", 0.0, f"{iv_zh}大势未解锁 · 别追多", f"{iv_en} locked · no long")
+    else:
+        if ma_trend in ("bullish", "pullback_buy"):
+            downgrade("NO_GO", 0.0, "20/60 多头排列 · 禁逆势摸顶", "20/60 bullish · do not short uptrend")
+        elif ma_trend == "tangled":
+            downgrade("GO_SMALLER", 0.5, "均线缠绕震荡 · 仅限轻仓", "MAs tangled · cut size 50%")
+        if htf_lock and (not htf_lock.get("locked")) and htf_lock.get("trend") in ("bullish", "pullback_buy"):
+            iv_zh = htf_lock.get("interval_zh", "大周期")
+            iv_en = str(htf_lock.get("interval", "HTF")).upper()
+            downgrade("GO_SMALLER", 0.5, f"{iv_zh}偏多 · 做空仅限轻仓", f"{iv_en} bullish · size down short")
+
+    # 4. Reward-to-Risk floor
+    if rr_t1 < 1.0 and rr_t2 < 1.5:
+        downgrade("NO_GO", 0.0, f"盈亏比过低 (T1 {rr_t1}:1 / T2 {rr_t2}:1 < 1.5)", f"R:R too low (T2 {rr_t2}:1 < 1.5)")
+    elif rr_t1 < 1.5:
+        downgrade("GO_SMALLER", 0.5, f"T1 盈亏比偏低 ({rr_t1}:1，需拿至 T2 {rr_t2}:1)", f"T1 R:R tight ({rr_t1}:1; T2 {rr_t2}:1)")
+
+    # 5. Stop width vs ATR (anti-wick)
+    if atr14 > 0 and stop_atr < 0.5:
+        downgrade("NO_GO", 0.0, f"止损过窄 ({stop_atr} ATR < 0.5) · 易被插针扫损", f"Stop too tight ({stop_atr} ATR < 0.5)")
+    elif atr14 > 0 and stop_atr < 0.8:
+        downgrade("GO_SMALLER", 0.5, f"止损偏紧 ({stop_atr} ATR) · 建议减半轻仓", f"Tight stop ({stop_atr} ATR) · size down")
+
+    # 6. Don't chase / MA overextension
+    if side == "bull":
+        if ma_gap_pct >= 6.0 or (atr14 > 0 and chase_atr > 1.5):
+            downgrade("NO_GO", 0.0, f"乖离过大 (距白线 {ma_gap_pct:+.1f}%) · 别追高", f"Overextended ({ma_gap_pct:+.1f}% vs MA) · don't chase")
+        elif ma_gap_pct >= 3.5 or (atr14 > 0 and chase_atr > 1.0):
+            downgrade("GO_SMALLER", 0.5, f"高于白线 ({ma_gap_pct:+.1f}%) · 轻仓防回调", f"Extended above MA ({ma_gap_pct:+.1f}%) · size down")
+    else:
+        if ma_gap_pct <= -6.0 or (atr14 > 0 and chase_atr > 1.5):
+            downgrade("NO_GO", 0.0, f"超跌乖离过大 (距白线 {ma_gap_pct:+.1f}%) · 别在地板追空", f"Oversold ({ma_gap_pct:+.1f}% vs MA) · don't chase shorts")
+        elif ma_gap_pct <= -3.5 or (atr14 > 0 and chase_atr > 1.0):
+            downgrade("GO_SMALLER", 0.5, f"已偏离白线 ({ma_gap_pct:+.1f}%) · 轻仓防反抽", f"Extended below MA ({ma_gap_pct:+.1f}%) · size down")
+
+    labels = {
+        "GO": ("可做", "GO"),
+        "GO_SMALLER": ("轻仓", "GO SMALLER"),
+        "NO_GO": ("别追", "NO-GO"),
+    }
+    label_zh, label_en = labels[verdict]
+
+    if not reasons_zh:
+        summary_zh = f"顺势 · 赔率 {rr_t1}:1 · 止损 {stop_atr} ATR 合格"
+        summary_en = f"Aligned · R:R {rr_t1}:1 · Stop {stop_atr} ATR OK"
+        reasons_zh = [summary_zh]
+        reasons_en = [summary_en]
+    else:
+        summary_zh = reasons_zh[0]
+        summary_en = reasons_en[0]
+
+    return {
+        "verdict": verdict,
+        "label_zh": label_zh,
+        "label_en": label_en,
+        "size_factor": size_factor,
+        "rr_t1": rr_t1,
+        "rr_t2": rr_t2,
+        "stop_atr": stop_atr,
+        "chase_atr": chase_atr,
+        "ma_gap_pct": ma_gap_pct,
+        "atr14": round(atr14, 4),
+        "summary_zh": summary_zh,
+        "summary_en": summary_en,
+        "reasons_zh": reasons_zh[:3],
+        "reasons_en": reasons_en[:3],
+    }
+
+
+def apply_htf_to_risk_gates(
+    plans: Dict[str, Any],
+    htf_lock: Dict[str, Any],
+    price: float,
+    dual_ma: Dict[str, Any] = None,
+    crash_lock: bool = False,
+) -> None:
+    """Re-evaluate bull_plan and bear_plan risk_gates with HTF lock & crash lock applied."""
+    if not plans:
+        return
+    for key in ("bull_plan", "bear_plan"):
+        plan = plans.get(key)
+        if not plan:
+            continue
+        atr14 = float((plan.get("risk_gate") or {}).get("atr14") or plans.get("atr14") or 0.0)
+        plan["risk_gate"] = evaluate_plan_risk_gate(
+            side=plan["side"],
+            price=price,
+            entry_low=float(plan["entry_low"]),
+            entry_high=float(plan["entry_high"]),
+            stop_loss=float(plan["stop_loss"]),
+            t1=float(plan["t1"]),
+            t2=float(plan["t2"]),
+            atr14=atr14,
+            dual_ma=dual_ma,
+            htf_lock=htf_lock,
+            crash_lock=crash_lock,
+        )
+
+
 def _build_trade_plans(
     candles: List[Dict[str, Any]],
     centers: List[Dict[str, Any]],
@@ -836,7 +994,34 @@ def _build_trade_plans(
         else ("缠绕震荡 · 观望" if ma_trend == "tangled" else ("已触发" if b_triggered else "等待触发"))
     )
 
+    atr_list = _compute_atr14(candles, 14)
+    atr14 = float(atr_list[-1]) if atr_list else 0.0
+
+    bull_gate = evaluate_plan_risk_gate(
+        side="bull",
+        price=price,
+        entry_low=b_entry_low,
+        entry_high=b_entry_high,
+        stop_loss=b_stop,
+        t1=b_t1,
+        t2=b_t2,
+        atr14=atr14,
+        dual_ma=dual_ma,
+    )
+    bear_gate = evaluate_plan_risk_gate(
+        side="bear",
+        price=price,
+        entry_low=s_entry_low,
+        entry_high=s_entry_high,
+        stop_loss=s_stop,
+        t1=s_t1,
+        t2=s_t2,
+        atr14=atr14,
+        dual_ma=dual_ma,
+    )
+
     return {
+        "atr14": round(atr14, 4),
         "bull_plan": {
             "side": "bull",
             "status": bull_status,
@@ -846,6 +1031,7 @@ def _build_trade_plans(
             "t1": b_t1,
             "t2": b_t2,
             "stop_loss": b_stop,
+            "risk_gate": bull_gate,
             "projection_paths": _make_path(b_t1, b_t2, b_stop),
         },
         "bear_plan": {
@@ -856,6 +1042,7 @@ def _build_trade_plans(
             "t1": s_t1,
             "t2": s_t2,
             "stop_loss": s_stop,
+            "risk_gate": bear_gate,
             "projection_paths": _make_path(s_t1, s_t2, s_stop),
         },
     }
@@ -1646,6 +1833,8 @@ def analyze_structure(
     plans = _build_trade_plans(candles, centers, strokes, dual_ma)
     similar = _compute_similar_samples(candles)
     buy_advice = _build_buy_advice(candles, dual_ma, bull_pct, last_center, signals, plans, interval=interval)
+    if buy_advice and buy_advice.get("crash_lock"):
+        apply_htf_to_risk_gates(plans, None, last_price, dual_ma, crash_lock=True)
     options_advice = _build_options_advice(candles, dual_ma, market=market)
     fibonacci = compute_fibonacci_confluence(candles, dual_ma)
     regime = detect_consolidation_regime(candles, dual_ma, market=market)

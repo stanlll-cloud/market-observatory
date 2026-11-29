@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from market_data import fetch_market_data, fetch_live_tick, search_symbols, get_symbol_info
-from structure_engine import analyze_structure, compute_dual_ma
+from structure_engine import analyze_structure, compute_dual_ma, apply_htf_to_risk_gates
 from macro_intel import fetch_macro_intelligence
 from liquidation_engine import fetch_hyperliquid_liquidation
 from radar_engine import start_radar_loop, stop_radar_loop, get_radar_snapshot
@@ -375,6 +375,14 @@ async def analyze(
                 "slow_val": cur_ma["slow_val"],
             }
     analysis["htf_lock"] = htf_lock
+    if candles:
+        apply_htf_to_risk_gates(
+            analysis.get("plans"),
+            htf_lock,
+            candles[-1]["close"],
+            analysis.get("dual_ma"),
+            bool((analysis.get("buy_advice") or {}).get("crash_lock")),
+        )
 
     info = get_symbol_info(data["meta"]["symbol"]) or SYMBOL_LABELS.get(data["meta"]["symbol"], {})
     data["meta"]["name"] = info.get("name", data["meta"]["symbol"])

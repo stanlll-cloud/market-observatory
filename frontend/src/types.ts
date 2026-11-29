@@ -75,14 +75,33 @@ export interface BiasFactor {
   score: number;
 }
 
+export interface RiskGate {
+  verdict: 'GO' | 'GO_SMALLER' | 'NO_GO';
+  label_zh: string;
+  label_en: string;
+  size_factor: number;
+  rr_t1: number;
+  rr_t2: number;
+  stop_atr: number;
+  chase_atr: number;
+  ma_gap_pct: number;
+  atr14: number;
+  summary_zh: string;
+  summary_en: string;
+  reasons_zh: string[];
+  reasons_en: string[];
+}
+
 export interface TradePlan {
   side: 'bull' | 'bear';
   status: string;
+  locked?: boolean;
   entry_low: number;
   entry_high: number;
   t1: number;
   t2: number;
   stop_loss: number;
+  risk_gate?: RiskGate;
   projection_paths: {
     primary: { time: number; value: number }[];
     secondary: { time: number; value: number }[];

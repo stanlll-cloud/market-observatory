@@ -19,6 +19,8 @@ import { EtfPlanPage } from './components/EtfPlanPage';
 import { CalculatorPage } from './components/CalculatorPage';
 import { LiquidationCard } from './components/LiquidationCard';
 import { DirectionScorecardCard } from './components/DirectionScorecardCard';
+import { PineExportModal } from './components/PineExportModal';
+import type { PineExportParams } from './utils/pineExport';
 import type {
   AnalyzeResponse,
   CalendarResponse,
@@ -331,6 +333,8 @@ export function App() {
   }, [maConfig]);
 
   const [activePlanSide, setActivePlanSide] = useState<'bull' | 'bear'>('bull');
+  const [pineModalParams, setPineModalParams] = useState<PineExportParams | null>(null);
+  const [rgExpanded, setRgExpanded] = useState<boolean>(false);
 
   // Mobile Portrait & Landscape Responsive States
   const [mobileTab, setMobileTab] = useState<'chart' | 'intel' | 'symbols'>('chart');
@@ -1159,6 +1163,62 @@ export function App() {
       return { ...prev, [prev.pickField]: p, pickField: null };
     });
   }, []);
+
+  const openPineFromPlan = useCallback(
+    (side: 'bull' | 'bear', srcData?: AnalyzeResponse | null, srcInterval?: string) => {
+      const targetData = srcData ?? data;
+      const plan =
+        side === 'bull'
+          ? targetData?.analysis.plans?.bull_plan
+          : targetData?.analysis.plans?.bear_plan;
+      if (!plan) return;
+      setPineModalParams({
+        symbol: targetData?.meta.symbol || symbol,
+        interval: srcInterval || interval,
+        side,
+        entryLow: plan.entry_low,
+        entryHigh: plan.entry_high,
+        stopLoss: plan.stop_loss,
+        t1: plan.t1,
+        t2: plan.t2,
+        maType: maConfig.type,
+        maFast: maConfig.fast,
+        maSlow: maConfig.slow,
+        riskGate: plan.risk_gate || null,
+        sourceLabel: `${targetData?.meta.symbol || symbol} ${(srcInterval || interval).toUpperCase()}`,
+        lang,
+      });
+    },
+    [data, symbol, interval, maConfig, lang]
+  );
+
+  const openPineFromRrTool = useCallback(() => {
+    const side: 'bull' | 'bear' = rrTool.side === 'LONG' ? 'bull' : 'bear';
+    const entry = rrTool.entry || data?.meta.price || 0;
+    const stop = rrTool.stop || entry * (side === 'bull' ? 0.96 : 1.04);
+    const t1 = rrTool.target || entry * (side === 'bull' ? 1.08 : 0.92);
+    const t2 = Number((t1 + (t1 - entry) * 0.5).toFixed(entry >= 100 ? 2 : 4));
+    const planGate =
+      side === 'bull'
+        ? data?.analysis.plans?.bull_plan?.risk_gate
+        : data?.analysis.plans?.bear_plan?.risk_gate;
+    setPineModalParams({
+      symbol: data?.meta.symbol || symbol,
+      interval,
+      side,
+      entryLow: entry,
+      entryHigh: entry,
+      stopLoss: stop,
+      t1,
+      t2,
+      maType: maConfig.type,
+      maFast: maConfig.fast,
+      maSlow: maConfig.slow,
+      riskGate: planGate || null,
+      sourceLabel: lang === 'zh' ? '盈亏尺自定义计划' : 'Custom R:R Ruler',
+      lang,
+    });
+  }, [rrTool, data, symbol, interval, maConfig, lang]);
 
   const handlePickMeasurePoint = useCallback((pt: MeasurePoint) => {
     setMeasurePts((prev) => (prev.length === 1 ? [prev[0], pt] : [pt]));
@@ -2878,6 +2938,14 @@ export function App() {
                   </span>
                   <button
                     type="button"
+                    className="rr-pine-btn"
+                    onClick={openPineFromRrTool}
+                    title={lang === 'zh' ? '生成 TradingView Pine v6 脚本' : 'Export TV Pine v6'}
+                  >
+                    📐 {lang === 'zh' ? '导出 TV Pine' : 'TV Pine'}
+                  </button>
+                  <button
+                    type="button"
                     className="sec-close-btn"
                     onClick={() => setRrTool((p) => ({ ...p, enabled: false, pickField: null }))}
                   >
@@ -3035,6 +3103,7 @@ export function App() {
                     setMeasurePts([]);
                     setMeasureMode(false);
                   }}
+                  onExportPine={(side) => openPineFromPlan(side)}
                   liqOverlay={liqOverlay}
                 />
               </div>
@@ -3072,6 +3141,7 @@ export function App() {
                 }}
                 onToggleLayer={toggleLayer}
                 onOpenIndicators={openIndicatorsModal}
+                onExportPine={(side) => openPineFromPlan(side)}
                 liqOverlay={liqOverlay}
               />
             )}
@@ -3114,6 +3184,7 @@ export function App() {
                   compact
                   visible={viewMode === 'workbench' && dualChartMode}
                   layoutKey={`${viewMode}-${dualChartMode}-${chartExpanded}-${secondaryInterval}`}
+                  onExportPine={(side) => openPineFromPlan(side, secondaryData, secondaryInterval)}
                 />
               </div>
             )}
@@ -3403,6 +3474,76 @@ export function App() {
                   </span>
                 )}
               </div>
+
+              {(() => {
+                const activePlanObj =
+                  activePlanSide === 'bull'
+                    ? data.analysis.plans?.bull_plan
+                    : data.analysis.plans?.bear_plan;
+                const gate = activePlanObj?.risk_gate;
+                if (!gate) return null;
+                const vCls = gate.verdict.toLowerCase();
+                const icon =
+                  gate.verdict === 'GO' ? '✅' : gate.verdict === 'GO_SMALLER' ? '⚠️' : '⛔';
+                const reasons = lang === 'zh' ? gate.reasons_zh : gate.reasons_en;
+                return (
+                  <div className={`rg-card-bar ${vCls}`}>
+                    <div className="rg-card-top">
+                      <div className="rg-card-left">
+                        <span className="rg-lights" aria-hidden="true">
+                          <i className={`rg-dot red ${gate.verdict === 'NO_GO' ? 'on' : ''}`} />
+                          <i className={`rg-dot amber ${gate.verdict === 'GO_SMALLER' ? 'on' : ''}`} />
+                          <i className={`rg-dot green ${gate.verdict === 'GO' ? 'on' : ''}`} />
+                        </span>
+                        <span className="rg-verdict-badge">
+                          {icon}{' '}
+                          {lang === 'zh'
+                            ? `硬风控 · ${activePlanSide === 'bull' ? '多' : '空'} · ${gate.label_zh}`
+                            : `Risk Gate · ${activePlanSide === 'bull' ? 'LONG' : 'SHORT'} · ${gate.label_en}`}
+                        </span>
+                      </div>
+                      <div className="rg-card-right">
+                        <span className="rg-metrics">
+                          RR {gate.rr_t1}:1 · {gate.stop_atr} ATR
+                        </span>
+                        <button
+                          type="button"
+                          className="pine-mini-btn"
+                          onClick={() => openPineFromPlan(activePlanSide)}
+                          title={lang === 'zh' ? '导出 TradingView Pine v6 脚本' : 'Export TV Pine'}
+                        >
+                          TV Pine
+                        </button>
+                      </div>
+                    </div>
+                    <div className="rg-summary">
+                      <span>{lang === 'zh' ? gate.summary_zh : gate.summary_en}</span>
+                      {reasons.length > 1 && (
+                        <button
+                          type="button"
+                          className="rg-toggle-btn"
+                          onClick={() => setRgExpanded((v) => !v)}
+                        >
+                          {rgExpanded
+                            ? lang === 'zh'
+                              ? '收起'
+                              : 'Less'
+                            : lang === 'zh'
+                            ? `+${reasons.length - 1}项`
+                            : `+${reasons.length - 1}`}
+                        </button>
+                      )}
+                    </div>
+                    {rgExpanded && reasons.length > 1 && (
+                      <ul className="rg-reasons">
+                        {reasons.slice(1).map((r, i) => (
+                          <li key={i}>{r}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="advice-pos">
                 {lang === 'zh'
@@ -3957,6 +4098,13 @@ export function App() {
         maConfig={maConfig}
         onChangeMaConfig={setMaConfig}
         compareSymbol={compareTarget.sym}
+      />
+
+      <PineExportModal
+        open={!!pineModalParams}
+        params={pineModalParams}
+        lang={lang}
+        onClose={() => setPineModalParams(null)}
       />
     </div>
   );

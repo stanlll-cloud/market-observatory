@@ -78,6 +78,7 @@ interface ChartPanelProps {
   onClearMeasure?: () => void;
   onToggleLayer?: (key: keyof LayerToggles) => void;
   onOpenIndicators?: () => void;
+  onExportPine?: (side: 'bull' | 'bear') => void;
   liqOverlay?: {
     upper?: { price: number; label: string } | null;
     lower?: { price: number; label: string } | null;
@@ -145,6 +146,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   onClearMeasure,
   onToggleLayer,
   onOpenIndicators,
+  onExportPine,
   liqOverlay = null,
 }) => {
   const mainContainerRef = useRef<HTMLDivElement>(null);
@@ -2026,6 +2028,32 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                       : `Short Plan · ${activePlan.status === '已触发' ? 'Triggered' : 'Pending'}`}
                   </div>
 
+                  {activePlan.risk_gate && (() => {
+                    const gate = activePlan.risk_gate;
+                    const vCls = gate.verdict.toLowerCase();
+                    const icon = gate.verdict === 'GO' ? '✅' : gate.verdict === 'GO_SMALLER' ? '⚠️' : '⛔';
+                    const sizePct = Math.round(gate.size_factor * 100);
+                    return (
+                      <div className={`rg-strip ${vCls}`}>
+                        <div className="rg-strip-top">
+                          <span className="rg-lights" aria-hidden="true">
+                            <i className={`rg-dot red ${gate.verdict === 'NO_GO' ? 'on' : ''}`} />
+                            <i className={`rg-dot amber ${gate.verdict === 'GO_SMALLER' ? 'on' : ''}`} />
+                            <i className={`rg-dot green ${gate.verdict === 'GO' ? 'on' : ''}`} />
+                          </span>
+                          <b className="rg-strip-lbl">
+                            {icon} {lang === 'zh' ? gate.label_zh : gate.label_en}
+                          </b>
+                          <span className="rg-size-pill">{sizePct}%</span>
+                        </div>
+                        <div className="rg-strip-sub">
+                          <span>{lang === 'zh' ? gate.summary_zh : gate.summary_en}</span>
+                          <span className="rg-strip-meta">RR {gate.rr_t1}:1 · {gate.stop_atr} ATR</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   <div className="plan-box target">
                     <span className="plan-lbl">
                       {lang === 'zh'
@@ -2068,6 +2096,15 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                     </span>
                     <span className="plan-val">{fmtPrice(activePlan.stop_loss)}</span>
                   </div>
+                  {onExportPine && (
+                    <button
+                      type="button"
+                      className="pine-export-btn"
+                      onClick={() => onExportPine(activePlanSide)}
+                    >
+                      📐 {lang === 'zh' ? '导出 TV Pine 脚本' : 'Export TV Pine'}
+                    </button>
+                  )}
                 </div>
               </>
             )}
