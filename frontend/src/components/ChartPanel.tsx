@@ -611,54 +611,6 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
     }
 
-    // 1.5 Dual Moving Average (高对比白线20 / 明黄60，带细描边避免融进浅色或红绿K线)
-    if (layers.dual_ma && data.analysis.dual_ma && data.analysis.dual_ma.fast_line.length > 0) {
-      const fastPts = data.analysis.dual_ma.fast_line.map((p) => ({
-        time: p.time as UTCTimestamp,
-        value: p.value,
-      }));
-      const slowPts = data.analysis.dual_ma.slow_line.map((p) => ({
-        time: p.time as UTCTimestamp,
-        value: p.value,
-      }));
-
-      const fastHalo = mainChart.addSeries(LineSeries, {
-        color: '#1C1C1E',
-        lineWidth: 4,
-        priceLineVisible: false,
-        lastValueVisible: true,
-        crosshairMarkerVisible: false,
-      });
-      fastHalo.setData(fastPts);
-
-      const fastSeries = mainChart.addSeries(LineSeries, {
-        color: '#FFFFFF',
-        lineWidth: 2,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: true,
-      });
-      fastSeries.setData(fastPts);
-
-      const slowHalo = mainChart.addSeries(LineSeries, {
-        color: '#B45309',
-        lineWidth: 4,
-        priceLineVisible: false,
-        lastValueVisible: true,
-        crosshairMarkerVisible: false,
-      });
-      slowHalo.setData(slowPts);
-
-      const slowSeries = mainChart.addSeries(LineSeries, {
-        color: '#FDE047',
-        lineWidth: 2,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: true,
-      });
-      slowSeries.setData(slowPts);
-    }
-
     // 1.6 Bull Market Support Band (牛熊20带: EMA20 + MA20/SMA20)
     if (layers.bull_band && data.analysis.bull_band && data.analysis.bull_band.ema_line.length > 0) {
       const emaBandSeries = mainChart.addSeries(LineSeries, {
@@ -832,6 +784,59 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           { time: c.end_time as UTCTimestamp, value: c.zd },
         ]);
       }
+    }
+
+    // 4.2 Dual Moving Average (浅底高对比：深墨黑20 / 暖琥珀60，置顶绘制不被笔/VWAP压层)
+    if (layers.dual_ma && data.analysis.dual_ma && data.analysis.dual_ma.fast_line.length > 0) {
+      const maTag = data.analysis.dual_ma.ma_type.toUpperCase();
+      const fastTag = `${maTag}${data.analysis.dual_ma.fast_period}`;
+      const slowTag = `${maTag}${data.analysis.dual_ma.slow_period}`;
+      const fastPts = data.analysis.dual_ma.fast_line.map((p) => ({
+        time: p.time as UTCTimestamp,
+        value: p.value,
+      }));
+      const slowPts = data.analysis.dual_ma.slow_line.map((p) => ({
+        time: p.time as UTCTimestamp,
+        value: p.value,
+      }));
+
+      const slowCushion = mainChart.addSeries(LineSeries, {
+        color: 'rgba(252, 249, 242, 0.92)',
+        lineWidth: 4,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      });
+      slowCushion.setData(slowPts);
+
+      const slowSeries = mainChart.addSeries(LineSeries, {
+        color: '#D97706',
+        lineWidth: 3,
+        priceLineVisible: false,
+        lastValueVisible: true,
+        crosshairMarkerVisible: true,
+        title: slowTag,
+      });
+      slowSeries.setData(slowPts);
+
+      const fastCushion = mainChart.addSeries(LineSeries, {
+        color: 'rgba(252, 249, 242, 0.92)',
+        lineWidth: 4,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      });
+      fastCushion.setData(fastPts);
+
+      const fastSeries = mainChart.addSeries(LineSeries, {
+        color: '#111827',
+        lineWidth: 3,
+        priceLineVisible: false,
+        lastValueVisible: true,
+        crosshairMarkerVisible: true,
+        title: fastTag,
+      });
+      fastSeries.setData(fastPts);
     }
 
     // 4.5 Fibonacci Retracement (0.382 / 0.5 / 0.618)
@@ -1103,6 +1108,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     if (cssW <= 20 || cssH <= 20) return;
 
     const hasHudWork =
+      layers.dual_ma ||
       layers.bull_band ||
       layers.fvg ||
       layers.vpvr ||
@@ -1570,7 +1576,66 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         }
       }
     }
-  }, [data, layers.vpvr, layers.fvg, layers.bull_band, compact, rrTool, measurePts, lang]);
+
+    // 4. Dual MA Endpoint Badges (EMA20 / EMA60 末端圆点 + 抗碰撞直读标签)
+    if (
+      layers.dual_ma &&
+      data?.analysis.dual_ma?.fast_line?.length &&
+      data.analysis.dual_ma.slow_line?.length
+    ) {
+      const fastPt = data.analysis.dual_ma.fast_line[data.analysis.dual_ma.fast_line.length - 1];
+      const slowPt = data.analysis.dual_ma.slow_line[data.analysis.dual_ma.slow_line.length - 1];
+      const tsScale = mainChart.timeScale();
+      const xFast = tsScale.timeToCoordinate(fastPt.time as UTCTimestamp);
+      const yFast = series.priceToCoordinate(fastPt.value);
+      const xSlow = tsScale.timeToCoordinate(slowPt.time as UTCTimestamp);
+      const ySlow = series.priceToCoordinate(slowPt.value);
+
+      if (xFast !== null && yFast !== null && xSlow !== null && ySlow !== null) {
+        const nxFast = Number(xFast);
+        const nyFast = Number(yFast);
+        const nxSlow = Number(xSlow);
+        const nySlow = Number(ySlow);
+        const maTag = data.analysis.dual_ma.ma_type.toUpperCase();
+        const fastLabel = `${maTag}${data.analysis.dual_ma.fast_period}`;
+        const slowLabel = `${maTag}${data.analysis.dual_ma.slow_period}`;
+
+        const drawEndpointDot = (x: number, y: number, fill: string) => {
+          if (x < 0 || x > cssW - 10 || y < 0 || y > cssH) return;
+          ctx.save();
+          ctx.fillStyle = fill;
+          ctx.strokeStyle = '#FCF9F2';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        drawEndpointDot(nxSlow, nySlow, '#D97706');
+        drawEndpointDot(nxFast, nyFast, '#111827');
+
+        if (nxFast >= 0 && nxFast <= cssW - 10) {
+          let pillYFast = nyFast;
+          let pillYSlow = nySlow;
+          if (Math.abs(nyFast - nySlow) < 20) {
+            const mid = (nyFast + nySlow) / 2;
+            if (nyFast <= nySlow) {
+              pillYFast = mid - 11;
+              pillYSlow = mid + 11;
+            } else {
+              pillYFast = mid + 11;
+              pillYSlow = mid - 11;
+            }
+          }
+          const labelX = Math.min(cssW - 64, Math.max(12, nxFast + 8));
+          drawPill(slowLabel, labelX, pillYSlow, '#FFFFFF', '#D97706', '#92400E');
+          drawPill(fastLabel, labelX, pillYFast, '#FCF9F2', '#111827', '#111827');
+        }
+      }
+    }
+  }, [data, layers.dual_ma, layers.vpvr, layers.fvg, layers.bull_band, compact, rrTool, measurePts, lang]);
 
   // Schedule HUD Canvas redraws on zoom/pan/scale/data updates
   useEffect(() => {
@@ -1744,8 +1809,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     activeChips.push({
       key: 'dual_ma',
       label: `${data.analysis.dual_ma.ma_type.toUpperCase()} ${data.analysis.dual_ma.fast_period}/${data.analysis.dual_ma.slow_period}`,
-      color: '#FFFFFF',
-      color2: '#FACC15',
+      color: '#111827',
+      color2: '#D97706',
     });
   }
   if (layers.ma5) activeChips.push({ key: 'ma5', label: 'MA5', color: '#2563EB' });
