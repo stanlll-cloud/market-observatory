@@ -952,38 +952,68 @@ def _build_trade_plans(
 
     zg = centers[-1]["zg"] if centers else price + span * 0.25
     zd = centers[-1]["zd"] if centers else price - span * 0.25
-    mid = (zg + zd) / 2.0
 
-    # 多头计划（锚定现价或近端支撑，避免区间过宽）
+    # 多头计划（锚定现价或近端支撑，限制历史中枢过远漂移）
     b_anchor = zd if abs(zd - price) / (price or 1.0) < 0.04 else price
     b_entry_low = round(min(b_anchor * 0.992, price * 0.992), 4)
     b_entry_high = round(max(b_anchor * 1.005, price * 1.003), 4)
     b_stop = round(max(min(recent_low, b_entry_low) * 0.988, price * 0.95), 4)
-    b_t1 = round(max(zg if zg > price else price * 1.02, price * 1.018), 4)
+    valid_zg = zg if (price * 1.015 <= zg <= price * 1.12) else price * 1.02
+    b_t1 = round(max(valid_zg, price * 1.018), 4)
     b_t2 = round(max(b_t1 * 1.022, price * 1.04), 4)
     b_triggered = b_entry_low <= price <= b_entry_high or price > zd
 
-    # 空头计划（锚定现价或近端压力，避免区间过宽）
+    # 空头计划（锚定现价或近端压力，限制历史中枢过远漂移）
     s_anchor = zg if abs(zg - price) / (price or 1.0) < 0.04 else price
     s_entry_low = round(min(s_anchor * 0.995, price * 0.997), 4)
     s_entry_high = round(max(s_anchor * 1.008, price * 1.008), 4)
     s_stop = round(min(max(recent_high, s_entry_high) * 1.012, price * 1.05), 4)
-    s_t1 = round(min(zd if zd < price else price * 0.98, price * 0.982), 4)
+    valid_zd = zd if (price * 0.88 <= zd <= price * 0.985) else price * 0.98
+    s_t1 = round(min(valid_zd, price * 0.982), 4)
     s_t2 = round(min(s_t1 * 0.978, price * 0.96), 4)
     s_triggered = s_entry_low <= price <= s_entry_high or price < zg
 
-    def _make_path(target_1: float, target_2: float, alt_target: float) -> Dict[str, List[Dict[str, Any]]]:
-        primary = [
-            {"time": last_t, "value": round(price, 4)},
-            {"time": last_t + dt * 3, "value": round((price + mid) / 2.0, 4)},
-            {"time": last_t + dt * 7, "value": target_1},
-            {"time": last_t + dt * 12, "value": target_2},
-        ]
-        secondary = [
-            {"time": last_t, "value": round(price, 4)},
-            {"time": last_t + dt * 4, "value": round(mid, 4)},
-            {"time": last_t + dt * 10, "value": alt_target},
-        ]
+    def _make_path(
+        side: str,
+        entry_low: float,
+        entry_high: float,
+        target_1: float,
+        target_2: float,
+        stop_loss: float,
+    ) -> Dict[str, List[Dict[str, Any]]]:
+        entry_mid = (entry_low + entry_high) / 2.0
+        if side == "bull":
+            retest_floor = max(stop_loss + (entry_mid - stop_loss) * 0.45, price * 0.978)
+            retest_pt = round(max(min(entry_low, price * 0.994), retest_floor), 4)
+            primary = [
+                {"time": last_t, "value": round(price, 4)},
+                {"time": last_t + dt * 3, "value": retest_pt},
+                {"time": last_t + dt * 7, "value": target_1},
+                {"time": last_t + dt * 12, "value": target_2},
+            ]
+            stop_dist = max(price - stop_loss, price * 0.005)
+            secondary = [
+                {"time": last_t, "value": round(price, 4)},
+                {"time": last_t + dt * 4, "value": round((price + stop_loss) / 2.0, 4)},
+                {"time": last_t + dt * 8, "value": stop_loss},
+                {"time": last_t + dt * 11, "value": round(stop_loss - stop_dist * 0.25, 4)},
+            ]
+        else:
+            retest_cap = min(stop_loss - (stop_loss - entry_mid) * 0.45, price * 1.022)
+            retest_pt = round(min(max(entry_high, price * 1.006), retest_cap), 4)
+            primary = [
+                {"time": last_t, "value": round(price, 4)},
+                {"time": last_t + dt * 3, "value": retest_pt},
+                {"time": last_t + dt * 7, "value": target_1},
+                {"time": last_t + dt * 12, "value": target_2},
+            ]
+            stop_dist = max(stop_loss - price, price * 0.005)
+            secondary = [
+                {"time": last_t, "value": round(price, 4)},
+                {"time": last_t + dt * 4, "value": round((price + stop_loss) / 2.0, 4)},
+                {"time": last_t + dt * 8, "value": stop_loss},
+                {"time": last_t + dt * 11, "value": round(stop_loss + stop_dist * 0.25, 4)},
+            ]
         return {"primary": primary, "secondary": secondary}
 
     ma_trend = dual_ma.get("trend", "") if dual_ma else ""
@@ -1032,7 +1062,7 @@ def _build_trade_plans(
             "t2": b_t2,
             "stop_loss": b_stop,
             "risk_gate": bull_gate,
-            "projection_paths": _make_path(b_t1, b_t2, b_stop),
+            "projection_paths": _make_path("bull", b_entry_low, b_entry_high, b_t1, b_t2, b_stop),
         },
         "bear_plan": {
             "side": "bear",
@@ -1043,7 +1073,7 @@ def _build_trade_plans(
             "t2": s_t2,
             "stop_loss": s_stop,
             "risk_gate": bear_gate,
-            "projection_paths": _make_path(s_t1, s_t2, s_stop),
+            "projection_paths": _make_path("bear", s_entry_low, s_entry_high, s_t1, s_t2, s_stop),
         },
     }
 

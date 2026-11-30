@@ -995,8 +995,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     }
 
     if (layers.projection && activePlan) {
+      const isBullProj = activePlanSide === 'bull';
       const p1 = mainChart.addSeries(LineSeries, {
-        color: '#0E8F5B',
+        color: isBullProj ? '#D93829' : '#0E8F5B',
         lineWidth: 2,
         lineStyle: LineStyle.Dashed,
         priceLineVisible: false,
@@ -1010,7 +1011,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       );
 
       const p2 = mainChart.addSeries(LineSeries, {
-        color: '#D93829',
+        color: isBullProj ? '#0E8F5B' : '#D93829',
         lineWidth: 1,
         lineStyle: LineStyle.Dotted,
         priceLineVisible: false,
