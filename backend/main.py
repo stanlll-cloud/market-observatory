@@ -351,7 +351,7 @@ async def analyze(
                     analysis["buy_advice"]["action"] = "WAIT"
                     analysis["buy_advice"]["action_zh"] = f"{htf_lock['interval_zh']}大势未解锁 · 观望"
                     analysis["buy_advice"]["action_en"] = f"{htf_interval.upper()} Locked · Wait"
-                    analysis["buy_advice"]["position_zh"] = f"建议 0% 空仓（{htf_lock['interval_zh']}白线仍在黄线下方，小周期只当反弹）"
+                    analysis["buy_advice"]["position_zh"] = f"建议 0% 空仓（{htf_lock['interval_zh']}黄线仍在白线下方，小周期只当反弹）"
                     analysis["buy_advice"]["position_en"] = f"0% Cash ({htf_interval.upper()} MA still bearish)"
                     analysis["buy_advice"]["risk_parity_pct"] = 0.0
                 if locked and analysis.get("options_advice") and analysis["options_advice"]["signal"] == "BUY_CALL":

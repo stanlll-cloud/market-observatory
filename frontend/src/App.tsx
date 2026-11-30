@@ -3611,24 +3611,24 @@ export function App() {
                     <b>
                       {data.analysis.htf_lock.locked
                         ? lang === 'zh'
-                          ? '锁死 (白线<黄线)'
+                          ? '锁死 (黄线<白线)'
                           : 'LOCKED'
                         : lang === 'zh'
-                        ? '已解锁 (白线>黄线)'
+                        ? '已解锁 (黄线>白线)'
                         : 'OPEN'}
                     </b>
                   </div>
                 )}
                 <div className="htf-row">
-                  <span>② {lang === 'zh' ? '白线 vs 黄线' : 'Fast vs Slow'}</span>
+                  <span>② {lang === 'zh' ? '黄线 vs 白线' : 'Fast vs Slow'}</span>
                   <b>
                     {data.analysis.dual_ma && data.analysis.dual_ma.fast_val >= data.analysis.dual_ma.slow_val
                       ? lang === 'zh'
-                        ? '白线在上 (多头)'
-                        : 'White > Yellow'
+                        ? '黄线在上 (多头)'
+                        : 'Yellow > White'
                       : lang === 'zh'
-                      ? '白线在下 (空头)'
-                      : 'White < Yellow'}
+                      ? '黄线在下 (空头)'
+                      : 'Yellow < White'}
                   </b>
                 </div>
                 {data.analysis.fibonacci && (
@@ -3645,9 +3645,9 @@ export function App() {
                   {lang === 'zh'
                     ? data.analysis.buy_advice.action === 'BUY' ||
                       data.analysis.buy_advice.action === 'ACCUMULATE'
-                      ? '④ 操作：回踩白线附近可分批买，跌破黄线止损；赚15%先卖一半，剩下一半保本拿波段。'
-                      : '④ 操作：大势未解锁前只看不买，等白线真正站上黄线且回踩不破再出手！'
-                    : '④ Rule: Only buy pullbacks to white MA when HTF is open; otherwise stay flat.'}
+                      ? '④ 操作：回踩黄线附近可分批买，跌破白线止损；赚15%先卖一半，剩下一半保本拿波段。'
+                      : '④ 操作：大势未解锁前只看不买，等黄线真正站上白线且回踩不破再出手！'
+                    : '④ Rule: Only buy pullbacks to yellow MA when HTF is open; otherwise stay flat.'}
                 </div>
               </div>
             </div>

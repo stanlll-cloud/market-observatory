@@ -339,9 +339,9 @@ def compute_fibonacci_confluence(
         if lp <= 0:
             continue
         if fast_v and abs(fast_v - lp) / lp <= 0.012:
-            matches.append((lv["ratio"], "白线", "Fast MA"))
+            matches.append((lv["ratio"], "黄线", "Fast MA"))
         elif slow_v and abs(slow_v - lp) / lp <= 0.012:
-            matches.append((lv["ratio"], "黄线", "Slow MA"))
+            matches.append((lv["ratio"], "白线", "Slow MA"))
 
     if matches:
         ratio, ma_zh, ma_en = matches[0]
@@ -443,7 +443,7 @@ def detect_consolidation_regime(
             "state": "bull_chop",
             "title_zh": "✅ 支撑蓄势震荡",
             "title_en": "Bullish Consolidation",
-            "desc_zh": f"均线多头排列且在白线附近窄幅蓄势（振幅 {cur_range_pct}%），留意回踩企稳后的向上突破机会！",
+            "desc_zh": f"均线多头排列且在黄线附近窄幅蓄势（振幅 {cur_range_pct}%），留意回踩企稳后的向上突破机会！",
             "desc_en": f"Tight consolidation above MA support ({cur_range_pct}%).",
             "range_pct": cur_range_pct,
             "markers": markers[-6:],
@@ -451,9 +451,9 @@ def detect_consolidation_regime(
 
     if ma_trend in ("bearish", "rebound"):
         bear_desc = (
-            f"空头趋势展开中（近7根振幅 {cur_range_pct}%），现货/3x ETF 请持现金观望勿抄底；期权仅等反抽白线受阻买 Put。"
+            f"空头趋势展开中（近7根振幅 {cur_range_pct}%），现货/3x ETF 请持现金观望勿抄底；期权仅等反抽黄线受阻买 Put。"
             if market == "us"
-            else f"空头趋势展开中（近7根振幅 {cur_range_pct}%），勿盲目抄底，只等反抽白线受阻做空/买Put。"
+            else f"空头趋势展开中（近7根振幅 {cur_range_pct}%），勿盲目抄底，只等反抽黄线受阻做空/买Put。"
         )
         return {
             "state": "bear_trend",
@@ -469,7 +469,7 @@ def detect_consolidation_regime(
         "state": "bull_trend",
         "title_zh": "🚀 多头趋势展开",
         "title_en": "Bullish Trend",
-        "desc_zh": f"多头趋势运行中（近7根振幅 {cur_range_pct}%），白线在黄线上方，顺势持有/回踩白线低多。",
+        "desc_zh": f"多头趋势运行中（近7根振幅 {cur_range_pct}%），黄线在白线上方，顺势持有/回踩黄线低多。",
         "desc_en": f"Uptrend active ({cur_range_pct}%); buy pullbacks to fast MA.",
         "range_pct": cur_range_pct,
         "markers": markers[-6:],
@@ -862,14 +862,14 @@ def evaluate_plan_risk_gate(
     # 6. Don't chase / MA overextension
     if side == "bull":
         if ma_gap_pct >= 6.0 or (atr14 > 0 and chase_atr > 1.5):
-            downgrade("NO_GO", 0.0, f"乖离过大 (距白线 {ma_gap_pct:+.1f}%) · 别追高", f"Overextended ({ma_gap_pct:+.1f}% vs MA) · don't chase")
+            downgrade("NO_GO", 0.0, f"乖离过大 (距黄线 {ma_gap_pct:+.1f}%) · 别追高", f"Overextended ({ma_gap_pct:+.1f}% vs MA) · don't chase")
         elif ma_gap_pct >= 3.5 or (atr14 > 0 and chase_atr > 1.0):
-            downgrade("GO_SMALLER", 0.5, f"高于白线 ({ma_gap_pct:+.1f}%) · 轻仓防回调", f"Extended above MA ({ma_gap_pct:+.1f}%) · size down")
+            downgrade("GO_SMALLER", 0.5, f"高于黄线 ({ma_gap_pct:+.1f}%) · 轻仓防回调", f"Extended above MA ({ma_gap_pct:+.1f}%) · size down")
     else:
         if ma_gap_pct <= -6.0 or (atr14 > 0 and chase_atr > 1.5):
-            downgrade("NO_GO", 0.0, f"超跌乖离过大 (距白线 {ma_gap_pct:+.1f}%) · 别在地板追空", f"Oversold ({ma_gap_pct:+.1f}% vs MA) · don't chase shorts")
+            downgrade("NO_GO", 0.0, f"超跌乖离过大 (距黄线 {ma_gap_pct:+.1f}%) · 别在地板追空", f"Oversold ({ma_gap_pct:+.1f}% vs MA) · don't chase shorts")
         elif ma_gap_pct <= -3.5 or (atr14 > 0 and chase_atr > 1.0):
-            downgrade("GO_SMALLER", 0.5, f"已偏离白线 ({ma_gap_pct:+.1f}%) · 轻仓防反抽", f"Extended below MA ({ma_gap_pct:+.1f}%) · size down")
+            downgrade("GO_SMALLER", 0.5, f"已偏离黄线 ({ma_gap_pct:+.1f}%) · 轻仓防反抽", f"Extended below MA ({ma_gap_pct:+.1f}%) · size down")
 
     labels = {
         "GO": ("可做", "GO"),
@@ -1245,7 +1245,7 @@ def _build_options_advice(
             "strike": _round_strike(price, "CALL"),
             "dte_zh": dte_zh,
             "dte_en": dte_en,
-            "entry_trigger_zh": "等待白线/黄线张口发散后再入场",
+            "entry_trigger_zh": "等待黄线/白线张口发散后再入场",
             "entry_trigger_en": "Wait for MA expansion before buying options",
             "size_zh": "0% 空仓观望（横盘 Theta 每天掉血）",
             "size_en": "0% Cash (Theta decay in chop)",
@@ -1266,11 +1266,11 @@ def _build_options_advice(
             "strike": strike,
             "dte_zh": dte_zh,
             "dte_en": dte_en,
-            "entry_trigger_zh": f"回踩白线 {trigger_low} - {trigger_high} 企稳买入",
+            "entry_trigger_zh": f"回踩黄线 {trigger_low} - {trigger_high} 企稳买入",
             "entry_trigger_en": f"Buy Call near {trigger_low} - {trigger_high}",
             "size_zh": "总资金 2%~5%（浅虚值/平值，Delta 0.45 左右）",
             "size_en": "2%-5% capital (ATM / 1-step OTM)",
-            "rule_zh": f"权利金 +50%~100% 先卖一半回本；若标的有效跌破黄线 ({slow_v}) 或亏损 -40% 止损。",
+            "rule_zh": f"权利金 +50%~100% 先卖一半回本；若标的有效跌破白线 ({slow_v}) 或亏损 -40% 止损。",
             "rule_en": f"Take half at +50-100%; stop if underlying breaks {slow_v}.",
         }
 
@@ -1278,21 +1278,21 @@ def _build_options_advice(
         strike = _round_strike(fast_v * 1.01, "CALL")
         return {
             "signal": "WAIT_IV",
-            "signal_zh": "勿追 Call · 等回踩白线买",
+            "signal_zh": "勿追 Call · 等回踩黄线买",
             "signal_en": "WAIT PULLBACK FOR CALL",
             "direction": "CALL",
             "strike": strike,
             "dte_zh": dte_zh,
             "dte_en": dte_en,
-            "entry_trigger_zh": f"等待回踩白线 {fast_v} 附近再买 Call",
+            "entry_trigger_zh": f"等待回踩黄线 {fast_v} 附近再买 Call",
             "entry_trigger_en": f"Wait pullback to {fast_v} for Call",
             "size_zh": "0% 等待（暴涨后 IV 偏高，追高易被双杀）",
             "size_en": "0% Wait (High IV after spike)",
-            "rule_zh": "急涨后隐含波动率太贵，等回踩白线降温时买 Call 性价比最高。",
+            "rule_zh": "急涨后隐含波动率太贵，等回踩黄线降温时买 Call 性价比最高。",
             "rule_en": "Wait for IV cool-off on pullback to fast MA.",
         }
 
-    # 空头方向：区分「反抽白线买 Put」vs「跌太远勿追 Put」
+    # 空头方向：区分「反抽黄线买 Put」vs「跌太远勿追 Put」
     strike = _round_strike(price * 0.99, "PUT")
     if -1.8 <= dist_fast <= 1.5:
         trigger_low = round(fast_v * 0.99, 2)
@@ -1305,27 +1305,27 @@ def _build_options_advice(
             "strike": strike,
             "dte_zh": dte_zh,
             "dte_en": dte_en,
-            "entry_trigger_zh": f"反抽白线 {trigger_low} - {trigger_high} 受阻买入 Put",
+            "entry_trigger_zh": f"反抽黄线 {trigger_low} - {trigger_high} 受阻买入 Put",
             "entry_trigger_en": f"Buy Put on rejection near {trigger_low} - {trigger_high}",
             "size_zh": "总资金 2%~5%（浅虚值/平值，Delta -0.45 左右）",
             "size_en": "2%-5% capital (ATM / 1-step OTM Put)",
-            "rule_zh": f"权利金 +50%~100% 先卖一半回本；若标的站回黄线 ({slow_v}) 上方或亏损 -40% 止损。",
+            "rule_zh": f"权利金 +50%~100% 先卖一半回本；若标的站回白线 ({slow_v}) 上方或亏损 -40% 止损。",
             "rule_en": f"Take half at +50-100%; stop if underlying reclaims {slow_v}.",
         }
 
     return {
         "signal": "WAIT_IV",
-        "signal_zh": "勿追 Put · 等反抽白线买",
+        "signal_zh": "勿追 Put · 等反抽黄线买",
         "signal_en": "WAIT BOUNCE FOR PUT",
         "direction": "PUT",
         "strike": _round_strike(fast_v * 0.99, "PUT"),
         "dte_zh": dte_zh,
         "dte_en": dte_en,
-        "entry_trigger_zh": f"等反抽到白线 {fast_v} 附近受阻再买 Put",
+        "entry_trigger_zh": f"等反抽到黄线 {fast_v} 附近受阻再买 Put",
         "entry_trigger_en": f"Wait bounce to {fast_v} to buy Put",
-        "size_zh": f"0% 等待（当前偏离白线 {dist_fast:+.2f}%，跌太远买 Put 权利金太贵）",
+        "size_zh": f"0% 等待（当前偏离黄线 {dist_fast:+.2f}%，跌太远买 Put 权利金太贵）",
         "size_en": f"0% Wait ({dist_fast:+.2f}% below fast MA)",
-        "rule_zh": "暴跌远离白线后买 Put 极易遇到反弹暴亏，耐心等反抽白线受阻再出手。",
+        "rule_zh": "暴跌远离黄线后买 Put 极易遇到反弹暴亏，耐心等反抽黄线受阻再出手。",
         "rule_en": "Do not chase Puts far below fast MA; wait for bounce.",
     }
 
