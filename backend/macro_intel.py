@@ -505,7 +505,7 @@ def build_macro_guidance(
         wick_level = "high"
         wick_zh = "⚠️ 诱多插针警告：美股主流 ETF 走弱流出，极易在盘中突然拉出「向上急抽假阳针」打爆追空止损后再加速瀑布下跌！"
         wick_en = "⚠️ Bull-Trap Wick Alert: Weak US ETFs often snap up briefly to hunt short stops before dropping."
-        buy_zh = "📌 购买方法：现货与 3倍ETF 严禁左侧抄底接飞刀；合约/Put 切忌地板追空，改在上方黄线(EMA20)附近挂限价空单接「向上诱多针」，止损放白线外侧。"
+        buy_zh = "📌 购买方法：现货与 3倍ETF 严禁左侧抄底接飞刀；合约/Put 切忌地板追空，改在上方黄线(EMA20)附近挂限价空单接「向上诱多针」，止损放蓝线外侧。"
         buy_en = "📌 Buy Method: Cash/3x ETF stay flat; shorts/Puts place limit orders near overhead EMA20 to catch trap wicks."
     elif (qqq >= 0.6 and ibit <= -0.8) or (qqq <= -0.6 and ibit >= 0.8):
         mood = "divergence"
@@ -514,7 +514,7 @@ def build_macro_guidance(
         wick_level = "medium"
         wick_zh = "⚡ 画门插针警告：美股科技与加密 ETF 资金流向背离，主力极易借波动上下「画门插针」双杀急躁仓位！"
         wick_en = "⚡ Bart-Pattern Alert: QQQ and IBIT diverging; expect two-way liquidity sweeps."
-        buy_zh = "📌 购买方法：仓位减半，放弃突破追单；仅在 4H 斐波那契(0.5/0.618)与黄白均线重合位挂极值接针单，浮盈 +10%~15% 先锁一半。"
+        buy_zh = "📌 购买方法：仓位减半，放弃突破追单；仅在 4H 斐波那契(0.5/0.618)与黄蓝均线重合位挂极值接针单，浮盈 +10%~15% 先锁一半。"
         buy_en = "📌 Buy Method: Cut size 50%; only place limit orders at 4H Fib 0.5/0.618 + MA confluences."
     else:
         mood = "balanced"
@@ -530,7 +530,7 @@ def build_macro_guidance(
         wick_level = "low"
         wick_zh = "🔍 当前美股与 ETF 资金流向平稳，按 1H/4H 双均线大势锁执行即可，留意盘中突发行情。"
         wick_en = "🔍 Steady ETF flows; follow HTF Dual MA rules."
-        buy_zh = "📌 购买方法：大周期黄线在白线上方时等回踩黄线分批进场；大势锁死时管住手（或只等反抽黄线受阻做空/买Put）。"
+        buy_zh = "📌 购买方法：大周期黄线在蓝线上方时等回踩黄线分批进场；大势锁死时管住手（或只等反抽黄线受阻做空/买Put）。"
         buy_en = "📌 Buy Method: Buy pullbacks to yellow MA when HTF is bullish; stay flat or short bounces when locked."
 
     if in_us_open_window or hot_30m:

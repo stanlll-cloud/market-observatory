@@ -341,7 +341,7 @@ def compute_fibonacci_confluence(
         if fast_v and abs(fast_v - lp) / lp <= 0.012:
             matches.append((lv["ratio"], "黄线", "Fast MA"))
         elif slow_v and abs(slow_v - lp) / lp <= 0.012:
-            matches.append((lv["ratio"], "白线", "Slow MA"))
+            matches.append((lv["ratio"], "蓝线", "Slow MA"))
 
     if matches:
         ratio, ma_zh, ma_en = matches[0]
@@ -469,7 +469,7 @@ def detect_consolidation_regime(
         "state": "bull_trend",
         "title_zh": "🚀 多头趋势展开",
         "title_en": "Bullish Trend",
-        "desc_zh": f"多头趋势运行中（近7根振幅 {cur_range_pct}%），黄线在白线上方，顺势持有/回踩黄线低多。",
+        "desc_zh": f"多头趋势运行中（近7根振幅 {cur_range_pct}%），黄线在蓝线上方，顺势持有/回踩黄线低多。",
         "desc_en": f"Uptrend active ({cur_range_pct}%); buy pullbacks to fast MA.",
         "range_pct": cur_range_pct,
         "markers": markers[-6:],
@@ -1245,7 +1245,7 @@ def _build_options_advice(
             "strike": _round_strike(price, "CALL"),
             "dte_zh": dte_zh,
             "dte_en": dte_en,
-            "entry_trigger_zh": "等待黄线/白线张口发散后再入场",
+            "entry_trigger_zh": "等待黄线/蓝线张口发散后再入场",
             "entry_trigger_en": "Wait for MA expansion before buying options",
             "size_zh": "0% 空仓观望（横盘 Theta 每天掉血）",
             "size_en": "0% Cash (Theta decay in chop)",
@@ -1270,7 +1270,7 @@ def _build_options_advice(
             "entry_trigger_en": f"Buy Call near {trigger_low} - {trigger_high}",
             "size_zh": "总资金 2%~5%（浅虚值/平值，Delta 0.45 左右）",
             "size_en": "2%-5% capital (ATM / 1-step OTM)",
-            "rule_zh": f"权利金 +50%~100% 先卖一半回本；若标的有效跌破白线 ({slow_v}) 或亏损 -40% 止损。",
+            "rule_zh": f"权利金 +50%~100% 先卖一半回本；若标的有效跌破蓝线 ({slow_v}) 或亏损 -40% 止损。",
             "rule_en": f"Take half at +50-100%; stop if underlying breaks {slow_v}.",
         }
 
@@ -1309,7 +1309,7 @@ def _build_options_advice(
             "entry_trigger_en": f"Buy Put on rejection near {trigger_low} - {trigger_high}",
             "size_zh": "总资金 2%~5%（浅虚值/平值，Delta -0.45 左右）",
             "size_en": "2%-5% capital (ATM / 1-step OTM Put)",
-            "rule_zh": f"权利金 +50%~100% 先卖一半回本；若标的站回白线 ({slow_v}) 上方或亏损 -40% 止损。",
+            "rule_zh": f"权利金 +50%~100% 先卖一半回本；若标的站回蓝线 ({slow_v}) 上方或亏损 -40% 止损。",
             "rule_en": f"Take half at +50-100%; stop if underlying reclaims {slow_v}.",
         }
 

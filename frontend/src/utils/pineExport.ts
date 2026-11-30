@@ -84,17 +84,17 @@ float  iT1        = input.float(${fmtNumForPine(p.t1)}, "Target 1 (T1)", minval 
 float  iT2        = input.float(${fmtNumForPine(p.t2)}, "Target 2 (T2)", minval = 0.0)
 int    iBarsRight = input.int(24, "Zone Width (bars)", minval = 5, maxval = 120)
 
-// ---- CVD-Friendly 20 / 60 Moving Averages (Vivid Yellow 20 & White 60)
+// ---- CVD-Friendly 20 / 60 Moving Averages (Vivid Yellow 20 & Blue 60)
 bool   iShowMa    = input.bool(true, "Show 20/60 Dual MA")
 string iMaType    = input.string("${maType}", "MA Type", options = ["EMA", "SMA"])
 int    iMaFastLen = input.int(${maFast}, "Fast MA (Yellow)", minval = 2)
-int    iMaSlowLen = input.int(${maSlow}, "Slow MA (White)", minval = 3)
+int    iMaSlowLen = input.int(${maSlow}, "Slow MA (Blue)", minval = 3)
 
 float maFastVal = iMaType == "SMA" ? ta.sma(close, iMaFastLen) : ta.ema(close, iMaFastLen)
 float maSlowVal = iMaType == "SMA" ? ta.sma(close, iMaSlowLen) : ta.ema(close, iMaSlowLen)
 
 plot(iShowMa ? maFastVal : na, "MA Fast (20)", color = color.new(#FACC15, 0), linewidth = 2)
-plot(iShowMa ? maSlowVal : na, "MA Slow (60)", color = color.new(#F8FAFC, 0), linewidth = 2)
+plot(iShowMa ? maSlowVal : na, "MA Slow (60)", color = color.new(#3B82F6, 0), linewidth = 2)
 
 // ---- Colors & Derived Metrics
 color cBull   = #00C47A

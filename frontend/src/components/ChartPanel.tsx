@@ -786,7 +786,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
     }
 
-    // 4.2 Dual Moving Average (20 实心暖琥珀黄 / 60 黑描边白芯)
+    // 4.2 Dual Moving Average (20 亮黄色 / 60 蓝色)
     if (layers.dual_ma && data.analysis.dual_ma && data.analysis.dual_ma.fast_line.length > 0) {
       const maTag = data.analysis.dual_ma.ma_type.toUpperCase();
       const fastTag = `${maTag}${data.analysis.dual_ma.fast_period}`;
@@ -800,41 +800,41 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         value: p.value,
       }));
 
-      const slowHalo = mainChart.addSeries(LineSeries, {
-        color: '#111827',
-        lineWidth: 4,
-        priceLineVisible: false,
-        lastValueVisible: true,
-        crosshairMarkerVisible: false,
-        title: slowTag,
-      });
-      slowHalo.setData(slowPts);
-
-      const slowSeries = mainChart.addSeries(LineSeries, {
-        color: '#FFFFFF',
-        lineWidth: 2,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: true,
-      });
-      slowSeries.setData(slowPts);
-
-      const fastCushion = mainChart.addSeries(LineSeries, {
+      const slowCushion = mainChart.addSeries(LineSeries, {
         color: 'rgba(252, 249, 242, 0.92)',
         lineWidth: 4,
         priceLineVisible: false,
         lastValueVisible: false,
         crosshairMarkerVisible: false,
       });
-      fastCushion.setData(fastPts);
+      slowCushion.setData(slowPts);
 
-      const fastSeries = mainChart.addSeries(LineSeries, {
-        color: '#D97706',
+      const slowSeries = mainChart.addSeries(LineSeries, {
+        color: '#2563EB',
         lineWidth: 3,
         priceLineVisible: false,
         lastValueVisible: true,
         crosshairMarkerVisible: true,
+        title: slowTag,
+      });
+      slowSeries.setData(slowPts);
+
+      const fastHalo = mainChart.addSeries(LineSeries, {
+        color: '#A16207',
+        lineWidth: 4,
+        priceLineVisible: false,
+        lastValueVisible: true,
+        crosshairMarkerVisible: false,
         title: fastTag,
+      });
+      fastHalo.setData(fastPts);
+
+      const fastSeries = mainChart.addSeries(LineSeries, {
+        color: '#FACC15',
+        lineWidth: 3,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: true,
       });
       fastSeries.setData(fastPts);
     }
@@ -929,7 +929,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         markers.push({
           time: cF.time as UTCTimestamp,
           position: 'aboveBar',
-          color: '#D97706',
+          color: '#CA8A04',
           shape: 'arrowDown',
           text: `${fastP}扣(${isLow ? '低' : '高'})`,
           size: 1.0,
@@ -942,7 +942,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         markers.push({
           time: cS.time as UTCTimestamp,
           position: 'belowBar',
-          color: '#111827',
+          color: '#2563EB',
           shape: 'arrowUp',
           text: `${slowP}扣(${isLowS ? '低' : '高'})`,
           size: 1.0,
@@ -1613,8 +1613,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           ctx.restore();
         };
 
-        drawEndpointDot(nxSlow, nySlow, '#FFFFFF', '#111827', 2);
-        drawEndpointDot(nxFast, nyFast, '#D97706', '#FCF9F2', 1.5);
+        drawEndpointDot(nxSlow, nySlow, '#2563EB', '#FCF9F2', 1.5);
+        drawEndpointDot(nxFast, nyFast, '#FACC15', '#854D0E', 1.8);
 
         if (nxFast >= 0 && nxFast <= cssW - 10) {
           let pillYFast = nyFast;
@@ -1630,8 +1630,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
             }
           }
           const labelX = Math.min(cssW - 64, Math.max(12, nxFast + 8));
-          drawPill(slowLabel, labelX, pillYSlow, '#111827', '#FFFFFF', '#111827');
-          drawPill(fastLabel, labelX, pillYFast, '#FFFFFF', '#D97706', '#92400E');
+          drawPill(slowLabel, labelX, pillYSlow, '#FFFFFF', '#2563EB', '#1D4ED8');
+          drawPill(fastLabel, labelX, pillYFast, '#422006', '#FACC15', '#A16207');
         }
       }
     }
@@ -1809,8 +1809,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     activeChips.push({
       key: 'dual_ma',
       label: `${data.analysis.dual_ma.ma_type.toUpperCase()} ${data.analysis.dual_ma.fast_period}/${data.analysis.dual_ma.slow_period}`,
-      color: '#D97706',
-      color2: '#FFFFFF',
+      color: '#FACC15',
+      color2: '#2563EB',
     });
   }
   if (layers.ma5) activeChips.push({ key: 'ma5', label: 'MA5', color: '#2563EB' });
@@ -1924,16 +1924,14 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           <div className="chart-ind-pills">
             {activeChips.map((ch) => (
               <span key={ch.key} className="cip-chip">
-                <i className="cip-dot" style={{ background: ch.color }} />
-                {ch.color2 && (
-                  <i
-                    className="cip-dot"
-                    style={{
-                      background: ch.color2,
-                      border: ch.color2 === '#FFFFFF' ? '1.5px solid #111827' : undefined,
-                    }}
-                  />
-                )}
+                <i
+                  className="cip-dot"
+                  style={{
+                    background: ch.color,
+                    border: ch.color === '#FACC15' ? '1px solid #A16207' : undefined,
+                  }}
+                />
+                {ch.color2 && <i className="cip-dot" style={{ background: ch.color2 }} />}
                 <span>{ch.label}</span>
                 {onToggleLayer && (
                   <button

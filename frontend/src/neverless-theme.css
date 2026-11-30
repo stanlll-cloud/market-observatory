@@ -801,18 +801,18 @@ select:focus {
 }
 
 .ma-fast {
-  background: #D97706 !important;
-  border: 1px solid #B45309 !important;
-  color: #FFFFFF !important;
+  background: #FACC15 !important;
+  border: 1px solid #A16207 !important;
+  color: #422006 !important;
   padding: 0 5px;
   border-radius: 4px;
   font-weight: 700 !important;
 }
 
 .ma-slow {
-  background: #FFFFFF !important;
-  border: 1.5px solid #111827 !important;
-  color: #111827 !important;
+  background: #2563EB !important;
+  border: 1px solid #1D4ED8 !important;
+  color: #FFFFFF !important;
   padding: 0 5px;
   border-radius: 4px;
   font-weight: 700 !important;
