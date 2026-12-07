@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from market_data import fetch_market_data, fetch_live_tick, search_symbols, get_symbol_info
-from structure_engine import analyze_structure, compute_dual_ma, apply_htf_to_risk_gates
+from structure_engine import analyze_structure, compute_dual_ma, apply_htf_to_risk_gates, get_timeframe_profile
 from macro_intel import fetch_macro_intelligence
 from liquidation_engine import fetch_hyperliquid_liquidation
 from radar_engine import start_radar_loop, stop_radar_loop, get_radar_snapshot
@@ -289,13 +289,9 @@ async def analyze(
     ma_slow: int = Query(60, ge=3, le=500),
     force: int = Query(0, ge=0, le=1),
 ):
-    # 大周期大势锁自动核验 (Crypto 看 4H, 美股看 1D) — 与主K线并发拉取提速50%
-    htf_interval = None
-    if replay_index < 0:
-        if market in ("crypto", "commodity") and interval in ("1m", "5m", "15m", "30m", "1h"):
-            htf_interval = "4h"
-        elif market == "us" and interval not in ("1d", "1w"):
-            htf_interval = "1d"
+    # 动态高一级周期大势锁 (15m->1H, 1H->4H, 4H->1D, 1D->1W, 1W 独立) — 与主K线并发拉取提速50%
+    tf_prof = get_timeframe_profile(interval)
+    htf_interval = tf_prof.get("htf") if replay_index < 0 else None
 
     primary_task = fetch_market_data(
         market=market,
@@ -337,9 +333,10 @@ async def analyze(
             if "error" not in htf_data and len(htf_data.get("candles", [])) >= 20:
                 htf_ma = compute_dual_ma(htf_data["candles"], ma_type=ma_type, fast_period=ma_fast, slow_period=ma_slow)
                 locked = htf_ma["trend"] in ("bearish", "rebound", "tangled")
+                htf_prof = get_timeframe_profile(htf_interval)
                 htf_lock = {
                     "interval": htf_interval,
-                    "interval_zh": "4小时" if htf_interval == "4h" else "日线",
+                    "interval_zh": htf_prof["interval_zh"],
                     "locked": locked,
                     "trend": htf_ma["trend"],
                     "label_zh": htf_ma["trend_label_zh"],
@@ -366,7 +363,7 @@ async def analyze(
         if cur_ma:
             htf_lock = {
                 "interval": interval,
-                "interval_zh": "4小时" if interval == "4h" else ("日线" if interval == "1d" else interval),
+                "interval_zh": tf_prof["interval_zh"],
                 "locked": cur_ma["trend"] in ("bearish", "rebound", "tangled"),
                 "trend": cur_ma["trend"],
                 "label_zh": cur_ma["trend_label_zh"],

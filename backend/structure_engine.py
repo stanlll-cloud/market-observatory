@@ -7,6 +7,223 @@ from typing import List, Dict, Any, Tuple
 import math
 
 
+TIMEFRAME_PROFILES: Dict[str, Dict[str, Any]] = {
+    "1m": {
+        "interval": "1m",
+        "interval_zh": "1分",
+        "style_zh": "超短剥头皮",
+        "style_en": "Scalp",
+        "holding_zh": "数分钟~1小时",
+        "holding_en": "Mins ~ 1h",
+        "htf": "15m",
+        "htf_zh": "15分",
+        "ltf": None,
+        "ltf_zh": "当前",
+        "guide_zh": "做1分超短(持仓数分钟~1小时)：看15分定短向，1分定紧凑止损止盈，快进快出",
+        "guide_en": "Scalp (mins-1h): align with 15m trend, tight 1m ATR stops & quick exits",
+        "dte_crypto_zh": "当日/次日（高风险）",
+        "dte_crypto_en": "0-1 DTE (High Risk)",
+        "dte_us_zh": "当日/周内（高风险）",
+        "dte_us_en": "0-3 DTE (High Risk)",
+        "sl_min_atr": 0.8,
+        "sl_max_atr": 1.4,
+        "rr1": 1.6,
+        "rr2": 2.8,
+        "entry_atr": 0.25,
+        "lookback": 30,
+        "max_stop_pct": 0.025,
+        "max_t2_pct": 0.08,
+    },
+    "5m": {
+        "interval": "5m",
+        "interval_zh": "5分",
+        "style_zh": "日内超短",
+        "style_en": "Intraday Scalp",
+        "holding_zh": "1~4小时",
+        "holding_en": "1-4 Hours",
+        "htf": "30m",
+        "htf_zh": "30分",
+        "ltf": "1m",
+        "ltf_zh": "1分",
+        "guide_zh": "做5分日内(持仓1~4小时)：看30分定日内方向，5分定止盈止损，可切1分卡入场",
+        "guide_en": "Intraday (1-4h): align with 30m bias, manage 5m targets, refine entry on 1m",
+        "dte_crypto_zh": "1~3 天到期",
+        "dte_crypto_en": "1-3 DTE",
+        "dte_us_zh": "3~7 天到期",
+        "dte_us_en": "3-7 DTE",
+        "sl_min_atr": 0.9,
+        "sl_max_atr": 1.5,
+        "rr1": 1.6,
+        "rr2": 2.8,
+        "entry_atr": 0.25,
+        "lookback": 36,
+        "max_stop_pct": 0.035,
+        "max_t2_pct": 0.10,
+    },
+    "15m": {
+        "interval": "15m",
+        "interval_zh": "15分",
+        "style_zh": "日内短线",
+        "style_en": "Intraday Swing",
+        "holding_zh": "数小时~1天",
+        "holding_en": "Hours ~ 1d",
+        "htf": "1h",
+        "htf_zh": "1小时",
+        "ltf": "5m",
+        "ltf_zh": "5分",
+        "guide_zh": "做15分短线(持仓数小时~1天)：看1小时定方向，15分定止盈止损，切5分找精细入场",
+        "guide_en": "Short-term (hours-1d): check 1H bias, use 15m levels, enter on 5m",
+        "dte_crypto_zh": "2~5 天到期",
+        "dte_crypto_en": "2-5 DTE",
+        "dte_us_zh": "7~14 天到期",
+        "dte_us_en": "7-14 DTE",
+        "sl_min_atr": 0.9,
+        "sl_max_atr": 1.6,
+        "rr1": 1.7,
+        "rr2": 3.0,
+        "entry_atr": 0.25,
+        "lookback": 40,
+        "max_stop_pct": 0.05,
+        "max_t2_pct": 0.14,
+    },
+    "30m": {
+        "interval": "30m",
+        "interval_zh": "30分",
+        "style_zh": "短线日内/隔夜",
+        "style_en": "Overnight Swing",
+        "holding_zh": "0.5~2天",
+        "holding_en": "0.5-2 Days",
+        "htf": "4h",
+        "htf_zh": "4小时",
+        "ltf": "5m",
+        "ltf_zh": "5分",
+        "guide_zh": "做30分交易(持仓0.5~2天)：看4小时定大方向，30分定止盈止损，切5分找入场",
+        "guide_en": "Overnight (0.5-2d): check 4H trend, manage 30m levels, enter on 5m",
+        "dte_crypto_zh": "3~7 天到期",
+        "dte_crypto_en": "3-7 DTE",
+        "dte_us_zh": "7~14 天到期",
+        "dte_us_en": "7-14 DTE",
+        "sl_min_atr": 1.0,
+        "sl_max_atr": 1.6,
+        "rr1": 1.7,
+        "rr2": 3.0,
+        "entry_atr": 0.25,
+        "lookback": 40,
+        "max_stop_pct": 0.06,
+        "max_t2_pct": 0.16,
+    },
+    "1h": {
+        "interval": "1h",
+        "interval_zh": "1小时",
+        "style_zh": "短线波段",
+        "style_en": "Short Swing",
+        "holding_zh": "1~3天",
+        "holding_en": "1-3 Days",
+        "htf": "4h",
+        "htf_zh": "4小时",
+        "ltf": "15m",
+        "ltf_zh": "15分",
+        "guide_zh": "做短线波段(持仓1~3天)：看4小时定方向，1小时定止盈止损，切15分找精准入场",
+        "guide_en": "Short Swing (1-3d): check 4H bias, use 1H levels, enter on 15m",
+        "dte_crypto_zh": "5~10 天到期",
+        "dte_crypto_en": "5-10 DTE",
+        "dte_us_zh": "14~21 天到期",
+        "dte_us_en": "14-21 DTE",
+        "sl_min_atr": 1.0,
+        "sl_max_atr": 1.7,
+        "rr1": 1.8,
+        "rr2": 3.0,
+        "entry_atr": 0.30,
+        "lookback": 48,
+        "max_stop_pct": 0.08,
+        "max_t2_pct": 0.22,
+    },
+    "4h": {
+        "interval": "4h",
+        "interval_zh": "4小时",
+        "style_zh": "中短波段",
+        "style_en": "Medium Swing",
+        "holding_zh": "3~10天",
+        "holding_en": "3-10 Days",
+        "htf": "1d",
+        "htf_zh": "日线",
+        "ltf": "1h",
+        "ltf_zh": "1小时",
+        "guide_zh": "做中短波段(持仓3~10天)：看日线定大势，4小时定止盈止损，切1小时找回踩/反抽入场",
+        "guide_en": "Medium Swing (3-10d): check 1D trend, manage 4H levels, enter on 1H",
+        "dte_crypto_zh": "7~14 天到期",
+        "dte_crypto_en": "7-14 DTE",
+        "dte_us_zh": "21~35 天到期",
+        "dte_us_en": "21-35 DTE",
+        "sl_min_atr": 1.0,
+        "sl_max_atr": 1.7,
+        "rr1": 1.7,
+        "rr2": 2.8,
+        "entry_atr": 0.30,
+        "lookback": 50,
+        "max_stop_pct": 0.12,
+        "max_t2_pct": 0.30,
+    },
+    "1d": {
+        "interval": "1d",
+        "interval_zh": "日线",
+        "style_zh": "日线趋势",
+        "style_en": "Daily Trend",
+        "holding_zh": "1~4周",
+        "holding_en": "1-4 Weeks",
+        "htf": "1w",
+        "htf_zh": "周线",
+        "ltf": "1h/4h",
+        "ltf_zh": "1H/4H",
+        "guide_zh": "做日线交易(持仓1~4周)：看周线定牛熊大势，日线定方向与止盈止损，切 1H/4H 找精细入场",
+        "guide_en": "Daily Trend (1-4w): align with 1W macro, use 1D levels, enter on 1H/4H",
+        "dte_crypto_zh": "14~30 天到期",
+        "dte_crypto_en": "14-30 DTE",
+        "dte_us_zh": "30~60 天到期",
+        "dte_us_en": "30-60 DTE",
+        "sl_min_atr": 0.9,
+        "sl_max_atr": 1.5,
+        "rr1": 1.6,
+        "rr2": 2.6,
+        "entry_atr": 0.30,
+        "lookback": 60,
+        "max_stop_pct": 0.18,
+        "max_t2_pct": 0.45,
+    },
+    "1w": {
+        "interval": "1w",
+        "interval_zh": "周线",
+        "style_zh": "周线长线",
+        "style_en": "Weekly Macro",
+        "holding_zh": "1~6个月",
+        "holding_en": "1-6 Months",
+        "htf": None,
+        "htf_zh": "独立大势",
+        "ltf": "1d",
+        "ltf_zh": "日线",
+        "guide_zh": "做周线长线(持仓1~6个月)：周线独立定大势与大空间目标，切日线找分批入场",
+        "guide_en": "Weekly Position (1-6m): independent macro levels on 1W, scale entries on 1D",
+        "dte_crypto_zh": "30~90 天到期",
+        "dte_crypto_en": "30-90 DTE",
+        "dte_us_zh": "60~180 天到期",
+        "dte_us_en": "60-180 DTE",
+        "sl_min_atr": 0.8,
+        "sl_max_atr": 1.3,
+        "rr1": 1.5,
+        "rr2": 2.4,
+        "entry_atr": 0.30,
+        "lookback": 60,
+        "max_stop_pct": 0.28,
+        "max_t2_pct": 0.60,
+    },
+}
+
+
+def get_timeframe_profile(interval: str) -> Dict[str, Any]:
+    key = (interval or "1h").lower().strip()
+    return dict(TIMEFRAME_PROFILES.get(key, TIMEFRAME_PROFILES["1h"]))
+
+
 def _ema(values: List[float], period: int) -> List[float]:
     if not values:
         return []
@@ -100,6 +317,7 @@ def compute_dual_ma(
             "fast_val": 0.0,
             "slow_val": 0.0,
             "spread_pct": 0.0,
+            "atr_pct": 0.0,
             "trend": "neutral",
             "trend_label_zh": "数据不足",
             "trend_label_en": "Insufficient Data",
@@ -138,15 +356,23 @@ def compute_dual_ma(
     spread_pct = ((f_last - s_last) / s_last * 100.0) if s_last else 0.0
     dist_fast_pct = ((last_price - f_last) / f_last * 100.0) if f_last else 0.0
 
-    if abs(spread_pct) < 0.35:
+    atr_vals = _compute_atr14(candles, 14)
+    atr_last = float(atr_vals[-1]) if atr_vals else 0.0
+    atr_pct = (atr_last / last_price * 100.0) if (last_price and atr_last > 0) else 1.5
+
+    tangled_thr = max(0.20, min(2.5, atr_pct * 0.22))
+    pullback_thr = max(0.6, min(5.0, atr_pct * 0.65))
+    overext_thr = max(1.8, min(14.0, atr_pct * 1.6))
+
+    if abs(spread_pct) < tangled_thr:
         trend = "tangled"
         label_zh = "麻绳缠绕 · 铁律空仓"
         label_en = "Tangled Chop · Stay Flat"
-    elif f_last > s_last and -1.2 <= dist_fast_pct <= 1.2:
+    elif f_last > s_last and -pullback_thr <= dist_fast_pct <= pullback_thr:
         trend = "pullback_buy"
         label_zh = "多头发散 · 回踩买点"
         label_en = "Bullish Pullback Buy"
-    elif f_last > s_last and dist_fast_pct > 3.5:
+    elif f_last > s_last and dist_fast_pct > overext_thr:
         trend = "overextended"
         label_zh = "多头加速 · 勿追高"
         label_en = "Extended · Wait Pullback"
@@ -158,7 +384,7 @@ def compute_dual_ma(
         trend = "pullback"
         label_zh = "多头回踩 · 关注慢线"
         label_en = "Testing Slow MA"
-    elif f_last < s_last and last_price <= f_last * 1.003:
+    elif f_last < s_last and last_price <= f_last * (1.0 + max(0.002, atr_pct / 100.0 * 0.15)):
         trend = "bearish"
         label_zh = "大势锁死 · 空头排列"
         label_en = "Bearish Lock · Stay Flat"
@@ -178,6 +404,7 @@ def compute_dual_ma(
         "slow_val": round(s_last, 4),
         "spread_pct": round(spread_pct, 2),
         "dist_fast_pct": round(dist_fast_pct, 2),
+        "atr_pct": round(atr_pct, 2),
         "trend": trend,
         "trend_label_zh": label_zh,
         "trend_label_en": label_en,
@@ -294,6 +521,7 @@ def compute_fibonacci_confluence(
             "swing_high": 0.0,
             "swing_low": 0.0,
             "levels": [],
+            "extensions": [],
             "confluence": False,
             "match_label_zh": "样本不足",
             "match_label_en": "Insufficient data",
@@ -310,25 +538,37 @@ def compute_fibonacci_confluence(
             "swing_high": round(swing_high, 4),
             "swing_low": round(swing_low, 4),
             "levels": [],
+            "extensions": [],
             "confluence": False,
             "match_label_zh": "无明显波段",
             "match_label_en": "No clear swing",
         }
 
+    last_close = float(window[-1]["close"])
     # 若低点在先、高点在后，说明主波段向上，回撤从高点往下算；反之从低点往上算反抽
     if low_idx < high_idx:
         direction = "up"
         levels = [
-            {"ratio": "0.382", "price": round(swing_high - span * 0.382, 4)},
-            {"ratio": "0.5", "price": round(swing_high - span * 0.5, 4)},
-            {"ratio": "0.618", "price": round(swing_high - span * 0.618, 4)},
+            {"ratio": "0.382", "price": round(swing_high - span * 0.382, 4), "kind": "retrace"},
+            {"ratio": "0.5", "price": round(swing_high - span * 0.5, 4), "kind": "retrace"},
+            {"ratio": "0.618", "price": round(swing_high - span * 0.618, 4), "kind": "retrace"},
+        ]
+        ext_levels = [
+            {"ratio": r_lbl, "price": round(swing_low + span * r_val, 4), "kind": "extension"}
+            for r_lbl, r_val in (("1.618", 1.618), ("2.618", 2.618), ("3.618", 3.618))
+            if swing_low + span * r_val > 0
         ]
     else:
         direction = "down"
         levels = [
-            {"ratio": "0.382", "price": round(swing_low + span * 0.382, 4)},
-            {"ratio": "0.5", "price": round(swing_low + span * 0.5, 4)},
-            {"ratio": "0.618", "price": round(swing_low + span * 0.618, 4)},
+            {"ratio": "0.382", "price": round(swing_low + span * 0.382, 4), "kind": "retrace"},
+            {"ratio": "0.5", "price": round(swing_low + span * 0.5, 4), "kind": "retrace"},
+            {"ratio": "0.618", "price": round(swing_low + span * 0.618, 4), "kind": "retrace"},
+        ]
+        ext_levels = [
+            {"ratio": r_lbl, "price": round(swing_high - span * r_val, 4), "kind": "extension"}
+            for r_lbl, r_val in (("1.618", 1.618), ("2.618", 2.618), ("3.618", 3.618))
+            if (swing_high - span * r_val) >= last_close * 0.25 and (swing_high - span * r_val) > 0
         ]
 
     fast_v = dual_ma.get("fast_val", 0.0)
@@ -350,6 +590,7 @@ def compute_fibonacci_confluence(
             "swing_high": round(swing_high, 4),
             "swing_low": round(swing_low, 4),
             "levels": levels,
+            "extensions": ext_levels,
             "confluence": True,
             "match_label_zh": f"★ 黄金共振：{ratio} 与{ma_zh}重合",
             "match_label_en": f"★ Confluence: {ratio} aligns with {ma_en}",
@@ -360,6 +601,7 @@ def compute_fibonacci_confluence(
         "swing_high": round(swing_high, 4),
         "swing_low": round(swing_low, 4),
         "levels": levels,
+        "extensions": ext_levels,
         "confluence": False,
         "match_label_zh": "未共振（常规走势，以双均线为准）",
         "match_label_en": "No MA alignment (follow Dual MA)",
@@ -385,6 +627,10 @@ def detect_consolidation_regime(
 
     fast_line = dual_ma["fast_line"]
     slow_line = dual_ma["slow_line"]
+    atr_pct = float(dual_ma.get("atr_pct") or 1.5)
+    hist_chop_thr = max(1.0, min(14.0, atr_pct * 1.4))
+    cur_chop_thr = max(1.2, min(18.0, atr_pct * 1.65))
+    tangled_thr = max(0.20, min(2.5, atr_pct * 0.22))
 
     # 扫描最近一段历史中连续窄幅横盘区间，给图表打点
     markers: List[Dict[str, Any]] = []
@@ -398,7 +644,7 @@ def detect_consolidation_regime(
         f_v = fast_line[i]["value"]
         s_v = slow_line[i]["value"]
         # 6根K线振幅收窄且在均线下方受压
-        if rng_pct <= 2.4 and hi <= s_v * 1.005 and f_v < s_v and (i - last_m_idx) >= 10:
+        if rng_pct <= hist_chop_thr and hi <= s_v * 1.005 and f_v < s_v and (i - last_m_idx) >= 10:
             markers.append({
                 "time": candles[i]["time"],
                 "type": "bear_chop",
@@ -416,29 +662,29 @@ def detect_consolidation_regime(
     ma_trend = dual_ma["trend"]
     spread = abs(dual_ma.get("spread_pct", 0.0))
 
-    if ma_trend == "tangled" or spread < 0.35:
+    if ma_trend == "tangled" or spread < tangled_thr:
         return {
             "state": "tangled",
             "title_zh": "⚠️ 麻绳缠绕震荡",
             "title_en": "Tangled Chop",
-            "desc_zh": f"白黄均线粘合（剪刀差 {dual_ma['spread_pct']:+.2f}%），近7根振幅 {cur_range_pct}%，无方向洗盘，铁律空仓！",
-            "desc_en": f"MAs tangled ({dual_ma['spread_pct']:+.2f}%); stay flat.",
+            "desc_zh": f"黄蓝均线粘合（剪刀差 {dual_ma['spread_pct']:+.2f}%），近7根振幅 {cur_range_pct}%，无方向洗盘，注意等待方向确认！",
+            "desc_en": f"MAs tangled ({dual_ma['spread_pct']:+.2f}%); wait for direction.",
             "range_pct": cur_range_pct,
             "markers": markers[-6:],
         }
 
-    if ma_trend in ("bearish", "rebound") and cur_range_pct <= 3.0:
+    if ma_trend in ("bearish", "rebound") and cur_range_pct <= cur_chop_thr:
         return {
             "state": "bear_chop",
             "title_zh": "⚠️ 压力震荡（下跌中继）",
             "title_en": "Bearish Consolidation",
-            "desc_zh": f"被压在白/黄均线下方窄幅横盘（近7根振幅 {cur_range_pct}%），属于空头换手蓄力，谨防随时向下加速砸盘！",
+            "desc_zh": f"被压在黄/蓝均线下方窄幅横盘（近7根振幅 {cur_range_pct}%），属于空头换手蓄力，谨防随时向下加速砸盘！",
             "desc_en": f"Tight chop below MAs ({cur_range_pct}%); watch for breakdown.",
             "range_pct": cur_range_pct,
             "markers": markers[-6:],
         }
 
-    if ma_trend in ("pullback_buy", "bullish", "pullback") and cur_range_pct <= 3.0:
+    if ma_trend in ("pullback_buy", "bullish", "pullback") and cur_range_pct <= cur_chop_thr:
         return {
             "state": "bull_chop",
             "title_zh": "✅ 支撑蓄势震荡",
@@ -816,6 +1062,7 @@ def evaluate_plan_risk_gate(
 
     fast_val = float((dual_ma or {}).get("fast_val") or 0.0)
     ma_gap_pct = round((price - fast_val) / fast_val * 100.0, 2) if fast_val > 0 else 0.0
+    ma_gap_atr = round((price - fast_val) / atr14, 2) if (atr14 > 0 and fast_val > 0) else 0.0
     ma_trend = (dual_ma or {}).get("trend", "")
 
     # 1. Geometry validity
@@ -859,17 +1106,17 @@ def evaluate_plan_risk_gate(
     elif atr14 > 0 and stop_atr < 0.8:
         downgrade("GO_SMALLER", 0.5, f"止损偏紧 ({stop_atr} ATR) · 建议减半轻仓", f"Tight stop ({stop_atr} ATR) · size down")
 
-    # 6. Don't chase / MA overextension
+    # 6. Don't chase / MA overextension (ATR-normalized across timeframes)
     if side == "bull":
-        if ma_gap_pct >= 6.0 or (atr14 > 0 and chase_atr > 1.5):
-            downgrade("NO_GO", 0.0, f"乖离过大 (距黄线 {ma_gap_pct:+.1f}%) · 别追高", f"Overextended ({ma_gap_pct:+.1f}% vs MA) · don't chase")
-        elif ma_gap_pct >= 3.5 or (atr14 > 0 and chase_atr > 1.0):
-            downgrade("GO_SMALLER", 0.5, f"高于黄线 ({ma_gap_pct:+.1f}%) · 轻仓防回调", f"Extended above MA ({ma_gap_pct:+.1f}%) · size down")
+        if (atr14 > 0 and ma_gap_atr >= 2.2) or (atr14 <= 0 and ma_gap_pct >= 6.0) or (atr14 > 0 and chase_atr > 1.5):
+            downgrade("NO_GO", 0.0, f"乖离过大 (距黄线 {ma_gap_pct:+.1f}% / {ma_gap_atr:+.1f} ATR) · 别追高", f"Overextended ({ma_gap_pct:+.1f}% / {ma_gap_atr:+.1f} ATR) · don't chase")
+        elif (atr14 > 0 and ma_gap_atr >= 1.3) or (atr14 <= 0 and ma_gap_pct >= 3.5) or (atr14 > 0 and chase_atr > 1.0):
+            downgrade("GO_SMALLER", 0.5, f"高于黄线 ({ma_gap_pct:+.1f}% / {ma_gap_atr:+.1f} ATR) · 轻仓防回调", f"Extended above MA ({ma_gap_pct:+.1f}% / {ma_gap_atr:+.1f} ATR) · size down")
     else:
-        if ma_gap_pct <= -6.0 or (atr14 > 0 and chase_atr > 1.5):
-            downgrade("NO_GO", 0.0, f"超跌乖离过大 (距黄线 {ma_gap_pct:+.1f}%) · 别在地板追空", f"Oversold ({ma_gap_pct:+.1f}% vs MA) · don't chase shorts")
-        elif ma_gap_pct <= -3.5 or (atr14 > 0 and chase_atr > 1.0):
-            downgrade("GO_SMALLER", 0.5, f"已偏离黄线 ({ma_gap_pct:+.1f}%) · 轻仓防反抽", f"Extended below MA ({ma_gap_pct:+.1f}%) · size down")
+        if (atr14 > 0 and ma_gap_atr <= -2.2) or (atr14 <= 0 and ma_gap_pct <= -6.0) or (atr14 > 0 and chase_atr > 1.5):
+            downgrade("NO_GO", 0.0, f"超跌乖离过大 (距黄线 {ma_gap_pct:+.1f}% / {ma_gap_atr:+.1f} ATR) · 别在地板追空", f"Oversold ({ma_gap_pct:+.1f}% / {ma_gap_atr:+.1f} ATR) · don't chase shorts")
+        elif (atr14 > 0 and ma_gap_atr <= -1.3) or (atr14 <= 0 and ma_gap_pct <= -3.5) or (atr14 > 0 and chase_atr > 1.0):
+            downgrade("GO_SMALLER", 0.5, f"已偏离黄线 ({ma_gap_pct:+.1f}% / {ma_gap_atr:+.1f} ATR) · 轻仓防反抽", f"Extended below MA ({ma_gap_pct:+.1f}% / {ma_gap_atr:+.1f} ATR) · size down")
 
     labels = {
         "GO": ("可做", "GO"),
@@ -940,37 +1187,117 @@ def _build_trade_plans(
     centers: List[Dict[str, Any]],
     strokes: List[Dict[str, Any]],
     dual_ma: Dict[str, Any] = None,
+    interval: str = "1h",
 ) -> Dict[str, Any]:
     last_c = candles[-1]
-    price = last_c["close"]
+    price = float(last_c["close"])
     last_t = last_c["time"]
     dt = (candles[-1]["time"] - candles[-2]["time"]) if len(candles) >= 2 else 3600
 
-    recent_high = max(c["high"] for c in candles[-40:])
-    recent_low = min(c["low"] for c in candles[-40:])
-    span = max(recent_high - recent_low, price * 0.015)
+    prof = get_timeframe_profile(interval)
+    atr_list = _compute_atr14(candles, 14)
+    atr14 = float(atr_list[-1]) if (atr_list and atr_list[-1] > 0) else price * 0.01
 
-    zg = centers[-1]["zg"] if centers else price + span * 0.25
-    zd = centers[-1]["zd"] if centers else price - span * 0.25
+    lb = candles[-min(len(candles), prof["lookback"]):]
+    recent_high = max(float(c["high"]) for c in lb)
+    recent_low = min(float(c["low"]) for c in lb)
 
-    # 多头计划（锚定现价或近端支撑，限制历史中枢过远漂移）
-    b_anchor = zd if abs(zd - price) / (price or 1.0) < 0.04 else price
-    b_entry_low = round(min(b_anchor * 0.992, price * 0.992), 4)
-    b_entry_high = round(max(b_anchor * 1.005, price * 1.003), 4)
-    b_stop = round(max(min(recent_low, b_entry_low) * 0.988, price * 0.95), 4)
-    valid_zg = zg if (price * 1.015 <= zg <= price * 1.12) else price * 1.02
-    b_t1 = round(max(valid_zg, price * 1.018), 4)
-    b_t2 = round(max(b_t1 * 1.022, price * 1.04), 4)
+    zg = float(centers[-1]["zg"]) if centers else price + atr14 * 1.2
+    zd = float(centers[-1]["zd"]) if centers else price - atr14 * 1.2
+    fast_v = float((dual_ma or {}).get("fast_val") or 0.0)
+    ma_trend = (dual_ma or {}).get("trend", "")
+
+    half_w = min(atr14 * prof["entry_atr"], price * 0.025)
+
+    # 多头入场锚定：顺势近20均线 / 中枢下沿 ZD / 现价
+    if ma_trend in ("bullish", "pullback_buy", "pullback") and fast_v > 0 and abs(fast_v - price) <= atr14 * 0.85:
+        b_anchor = fast_v
+    elif centers and abs(zd - price) <= atr14 * 0.85:
+        b_anchor = zd
+    else:
+        b_anchor = price
+    b_entry_low = round(max(price * 0.5, b_anchor - half_w), 4)
+    b_entry_high = round(b_anchor + half_w * 0.8, 4)
+    b_mid = (b_entry_low + b_entry_high) / 2.0
+
+    # 空头入场锚定：空头/反抽近20均线 / 中枢上沿 ZG / 现价
+    if ma_trend in ("bearish", "rebound") and fast_v > 0 and abs(fast_v - price) <= atr14 * 0.85:
+        s_anchor = fast_v
+    elif centers and abs(zg - price) <= atr14 * 0.85:
+        s_anchor = zg
+    else:
+        s_anchor = price
+    s_entry_low = round(max(price * 0.5, s_anchor - half_w * 0.8), 4)
+    s_entry_high = round(s_anchor + half_w, 4)
+    s_mid = (s_entry_low + s_entry_high) / 2.0
+
+    # 分周期 ATR + 近端结构极值止损
+    sw = candles[-min(len(candles), 16):]
+    sw_low = min(float(c["low"]) for c in sw)
+    sw_high = max(float(c["high"]) for c in sw)
+    min_sl = max(atr14 * prof["sl_min_atr"], price * 0.003)
+    max_sl = max(min_sl, min(atr14 * prof["sl_max_atr"], price * prof["max_stop_pct"]))
+    default_sl_dist = atr14 * ((prof["sl_min_atr"] + prof["sl_max_atr"]) / 2.0)
+
+    b_raw_sl = (b_mid - (sw_low - atr14 * 0.2)) if sw_low < b_mid else default_sl_dist
+    b_risk = max(min_sl, min(max_sl, b_raw_sl))
+    b_stop = round(max(price * 0.55, b_mid - b_risk), 4)
+    b_risk = max(b_mid - b_stop, price * 0.002)
+
+    s_raw_sl = ((sw_high + atr14 * 0.2) - s_mid) if sw_high > s_mid else default_sl_dist
+    s_risk = max(min_sl, min(max_sl, s_raw_sl))
+    s_stop = round(s_mid + s_risk, 4)
+    s_risk = max(s_stop - s_mid, price * 0.002)
+
+    # 收集历史结构锚点（中枢边界、近12笔高低点、回看区间极值），在合理盈亏比窗内自动吸附
+    struct_cands: List[float] = [recent_low, recent_high]
+    for c in centers[-6:]:
+        struct_cands.extend([float(c["zg"]), float(c["zd"]), float(c["gg"]), float(c["dd"])])
+    for st in strokes[-12:]:
+        struct_cands.extend([float(st["start_price"]), float(st["end_price"])])
+
+    def _pick_target(
+        mid: float,
+        risk: float,
+        side: str,
+        mult: float,
+        max_pct: float,
+        floor_ratio: float,
+        min_from: float | None = None,
+        min_rr_floor: float = 0.0,
+    ) -> float:
+        base_dist = min(risk * mult, mid * max_pct)
+        if min_rr_floor > 0:
+            base_dist = max(base_dist, min(risk * min_rr_floor, mid * max_pct))
+        base_px = (mid + base_dist) if side == "bull" else max(mid * floor_ratio, mid - base_dist)
+        lo_d = max(base_dist * 0.85, risk * min_rr_floor if min_rr_floor > 0 else 0.0)
+        hi_d = min(base_dist * 1.28, mid * max_pct)
+        snapped: List[float] = []
+        for cand in struct_cands:
+            if cand <= 0:
+                continue
+            d = (cand - mid) if side == "bull" else (mid - cand)
+            if lo_d <= d <= hi_d:
+                if side == "bull" and (min_from is None or cand >= min_from):
+                    snapped.append(cand)
+                elif side == "bear" and cand >= mid * floor_ratio and (min_from is None or cand <= min_from):
+                    snapped.append(cand)
+        if snapped:
+            return min(snapped, key=lambda x: abs(x - base_px))
+        if side == "bull" and min_from is not None:
+            return max(base_px, min_from)
+        if side == "bear" and min_from is not None:
+            return max(mid * floor_ratio, min(base_px, min_from))
+        return base_px
+
+    b_t1 = round(_pick_target(b_mid, b_risk, "bull", prof["rr1"], prof["max_t2_pct"] * 0.68, 0.5, min_rr_floor=1.5), 4)
+    b_t2 = round(_pick_target(b_mid, b_risk, "bull", prof["rr2"], prof["max_t2_pct"], 0.5, min_from=b_t1 + b_risk * 0.55), 4)
     b_triggered = b_entry_low <= price <= b_entry_high or price > zd
 
-    # 空头计划（锚定现价或近端压力，限制历史中枢过远漂移）
-    s_anchor = zg if abs(zg - price) / (price or 1.0) < 0.04 else price
-    s_entry_low = round(min(s_anchor * 0.995, price * 0.997), 4)
-    s_entry_high = round(max(s_anchor * 1.008, price * 1.008), 4)
-    s_stop = round(min(max(recent_high, s_entry_high) * 1.012, price * 1.05), 4)
-    valid_zd = zd if (price * 0.88 <= zd <= price * 0.985) else price * 0.98
-    s_t1 = round(min(valid_zd, price * 0.982), 4)
-    s_t2 = round(min(s_t1 * 0.978, price * 0.96), 4)
+    s_t1 = round(_pick_target(s_mid, s_risk, "bear", prof["rr1"], prof["max_t2_pct"] * 0.68, 0.40, min_rr_floor=1.5), 4)
+    s_t2 = round(_pick_target(s_mid, s_risk, "bear", prof["rr2"], prof["max_t2_pct"], 0.25, min_from=s_t1 - s_risk * 0.55), 4)
+    if s_t2 >= s_t1:
+        s_t2 = round(max(price * 0.25, s_t1 - s_risk * 0.6), 4)
     s_triggered = s_entry_low <= price <= s_entry_high or price < zg
 
     def _make_path(
@@ -983,31 +1310,33 @@ def _build_trade_plans(
     ) -> Dict[str, List[Dict[str, Any]]]:
         entry_mid = (entry_low + entry_high) / 2.0
         if side == "bull":
-            retest_floor = max(stop_loss + (entry_mid - stop_loss) * 0.45, price * 0.978)
-            retest_pt = round(max(min(entry_low, price * 0.994), retest_floor), 4)
+            stop_dist = max(price - stop_loss, price * 0.004)
+            step_back = min(atr14 * 0.6, stop_dist * 0.55)
+            retest_floor = stop_loss + max(entry_mid - stop_loss, stop_dist) * 0.35
+            retest_pt = round(max(min(entry_low, price - step_back * 0.5), retest_floor), 4)
             primary = [
                 {"time": last_t, "value": round(price, 4)},
                 {"time": last_t + dt * 3, "value": retest_pt},
                 {"time": last_t + dt * 7, "value": target_1},
                 {"time": last_t + dt * 12, "value": target_2},
             ]
-            stop_dist = max(price - stop_loss, price * 0.005)
             secondary = [
                 {"time": last_t, "value": round(price, 4)},
                 {"time": last_t + dt * 4, "value": round((price + stop_loss) / 2.0, 4)},
                 {"time": last_t + dt * 8, "value": stop_loss},
-                {"time": last_t + dt * 11, "value": round(stop_loss - stop_dist * 0.25, 4)},
+                {"time": last_t + dt * 11, "value": round(max(price * 0.2, stop_loss - stop_dist * 0.25), 4)},
             ]
         else:
-            retest_cap = min(stop_loss - (stop_loss - entry_mid) * 0.45, price * 1.022)
-            retest_pt = round(min(max(entry_high, price * 1.006), retest_cap), 4)
+            stop_dist = max(stop_loss - price, price * 0.004)
+            step_up = min(atr14 * 0.6, stop_dist * 0.55)
+            retest_cap = stop_loss - max(stop_loss - entry_mid, stop_dist) * 0.35
+            retest_pt = round(min(max(entry_high, price + step_up * 0.5), retest_cap), 4)
             primary = [
                 {"time": last_t, "value": round(price, 4)},
                 {"time": last_t + dt * 3, "value": retest_pt},
                 {"time": last_t + dt * 7, "value": target_1},
                 {"time": last_t + dt * 12, "value": target_2},
             ]
-            stop_dist = max(stop_loss - price, price * 0.005)
             secondary = [
                 {"time": last_t, "value": round(price, 4)},
                 {"time": last_t + dt * 4, "value": round((price + stop_loss) / 2.0, 4)},
@@ -1023,9 +1352,6 @@ def _build_trade_plans(
         if ma_trend in ("bearish", "rebound")
         else ("缠绕震荡 · 观望" if ma_trend == "tangled" else ("已触发" if b_triggered else "等待触发"))
     )
-
-    atr_list = _compute_atr14(candles, 14)
-    atr14 = float(atr_list[-1]) if atr_list else 0.0
 
     bull_gate = evaluate_plan_risk_gate(
         side="bull",
@@ -1052,8 +1378,11 @@ def _build_trade_plans(
 
     return {
         "atr14": round(atr14, 4),
+        "interval": interval,
+        "timeframe_profile": prof,
         "bull_plan": {
             "side": "bull",
+            "interval": interval,
             "status": bull_status,
             "locked": bull_locked,
             "entry_low": b_entry_low,
@@ -1061,17 +1390,24 @@ def _build_trade_plans(
             "t1": b_t1,
             "t2": b_t2,
             "stop_loss": b_stop,
+            "stop_pct": round((b_stop - b_mid) / b_mid * 100.0, 2) if b_mid else 0.0,
+            "t1_pct": round((b_t1 - b_mid) / b_mid * 100.0, 2) if b_mid else 0.0,
+            "t2_pct": round((b_t2 - b_mid) / b_mid * 100.0, 2) if b_mid else 0.0,
             "risk_gate": bull_gate,
             "projection_paths": _make_path("bull", b_entry_low, b_entry_high, b_t1, b_t2, b_stop),
         },
         "bear_plan": {
             "side": "bear",
+            "interval": interval,
             "status": "已触发" if s_triggered else "等待触发",
             "entry_low": s_entry_low,
             "entry_high": s_entry_high,
             "t1": s_t1,
             "t2": s_t2,
             "stop_loss": s_stop,
+            "stop_pct": round((s_stop - s_mid) / s_mid * 100.0, 2) if s_mid else 0.0,
+            "t1_pct": round((s_t1 - s_mid) / s_mid * 100.0, 2) if s_mid else 0.0,
+            "t2_pct": round((s_t2 - s_mid) / s_mid * 100.0, 2) if s_mid else 0.0,
             "risk_gate": bear_gate,
             "projection_paths": _make_path("bear", s_entry_low, s_entry_high, s_t1, s_t2, s_stop),
         },
@@ -1257,14 +1593,18 @@ def _build_options_advice(
     candles: List[Dict[str, Any]],
     dual_ma: Dict[str, Any],
     market: str = "crypto",
+    interval: str = "1h",
 ) -> Dict[str, Any]:
-    price = candles[-1]["close"]
+    price = float(candles[-1]["close"])
     ma_trend = dual_ma["trend"]
-    fast_v = dual_ma["fast_val"]
-    slow_v = dual_ma["slow_val"]
+    fast_v = float(dual_ma["fast_val"])
+    slow_v = float(dual_ma["slow_val"])
     dist_fast = dual_ma.get("dist_fast_pct", 0.0)
-    dte_zh = "7~14 天到期（避开末日期权）" if market == "crypto" else "30~45 天到期（避开时间衰减）"
-    dte_en = "7-14 DTE" if market == "crypto" else "30-45 DTE"
+    atr_list = _compute_atr14(candles, 14)
+    atr14 = float(atr_list[-1]) if atr_list else 0.0
+    prof = get_timeframe_profile(interval)
+    dte_zh = prof["dte_crypto_zh"] if market == "crypto" else prof["dte_us_zh"]
+    dte_en = prof["dte_crypto_en"] if market == "crypto" else prof["dte_us_en"]
 
     if ma_trend == "tangled":
         return {
@@ -1324,9 +1664,10 @@ def _build_options_advice(
 
     # 空头方向：区分「反抽黄线买 Put」vs「跌太远勿追 Put」
     strike = _round_strike(price * 0.99, "PUT")
-    if -1.8 <= dist_fast <= 1.5:
-        trigger_low = round(fast_v * 0.99, 2)
-        trigger_high = round(fast_v * 1.01, 2)
+    bounce_band = max(atr14 * 0.85, price * 0.015)
+    if abs(price - fast_v) <= bounce_band:
+        trigger_low = round(fast_v - max(atr14 * 0.25, fast_v * 0.008), 2)
+        trigger_high = round(fast_v + max(atr14 * 0.25, fast_v * 0.008), 2)
         return {
             "signal": "BUY_PUT",
             "signal_zh": "可买 Put（看跌期权）",
@@ -1809,6 +2150,7 @@ def analyze_structure(
                 "summary_en": "Insufficient candles for structural analysis.",
             },
             "plans": None,
+            "timeframe_profile": get_timeframe_profile(interval),
             "similar_samples": {"count": 0, "up_pct": 33, "flat_pct": 34, "down_pct": 33, "horizon": 12},
             "direction_scorecard": None,
         }
@@ -1860,12 +2202,12 @@ def analyze_structure(
         sum_zh = "暂未形成完整三笔重叠中枢，跟踪当前笔延续力度。"
         sum_en = "No complete 3-stroke center yet; tracking current stroke momentum."
 
-    plans = _build_trade_plans(candles, centers, strokes, dual_ma)
+    plans = _build_trade_plans(candles, centers, strokes, dual_ma, interval=interval)
     similar = _compute_similar_samples(candles)
     buy_advice = _build_buy_advice(candles, dual_ma, bull_pct, last_center, signals, plans, interval=interval)
     if buy_advice and buy_advice.get("crash_lock"):
         apply_htf_to_risk_gates(plans, None, last_price, dual_ma, crash_lock=True)
-    options_advice = _build_options_advice(candles, dual_ma, market=market)
+    options_advice = _build_options_advice(candles, dual_ma, market=market, interval=interval)
     fibonacci = compute_fibonacci_confluence(candles, dual_ma)
     regime = detect_consolidation_regime(candles, dual_ma, market=market)
     vwap = compute_vwap(candles, interval)
@@ -1916,6 +2258,7 @@ def analyze_structure(
             "summary_en": sum_en,
         },
         "plans": plans,
+        "timeframe_profile": get_timeframe_profile(interval),
         "similar_samples": similar,
         "direction_scorecard": direction_scorecard,
     }

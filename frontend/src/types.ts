@@ -92,8 +92,32 @@ export interface RiskGate {
   reasons_en: string[];
 }
 
+export interface TimeframeProfile {
+  interval: string;
+  interval_zh: string;
+  style_zh: string;
+  style_en: string;
+  holding_zh: string;
+  holding_en: string;
+  htf: string | null;
+  htf_zh: string;
+  ltf: string | null;
+  ltf_zh: string;
+  guide_zh: string;
+  guide_en: string;
+  dte_crypto_zh: string;
+  dte_crypto_en: string;
+  dte_us_zh: string;
+  dte_us_en: string;
+  sl_min_atr: number;
+  sl_max_atr: number;
+  rr1: number;
+  rr2: number;
+}
+
 export interface TradePlan {
   side: 'bull' | 'bear';
+  interval?: string;
   status: string;
   locked?: boolean;
   entry_low: number;
@@ -101,6 +125,9 @@ export interface TradePlan {
   t1: number;
   t2: number;
   stop_loss: number;
+  stop_pct?: number;
+  t1_pct?: number;
+  t2_pct?: number;
   risk_gate?: RiskGate;
   projection_paths: {
     primary: { time: number; value: number }[];
@@ -196,6 +223,7 @@ export interface OptionsAdvice {
 export interface FibonacciLevel {
   ratio: string;
   price: number;
+  kind?: 'retrace' | 'extension';
 }
 
 export interface FibonacciData {
@@ -203,6 +231,7 @@ export interface FibonacciData {
   swing_high: number;
   swing_low: number;
   levels: FibonacciLevel[];
+  extensions?: FibonacciLevel[];
   confluence: boolean;
   match_label_zh: string;
   match_label_en: string;
@@ -365,9 +394,13 @@ export interface AnalysisData {
     summary_en: string;
   };
   plans: {
+    atr14?: number;
+    interval?: string;
+    timeframe_profile?: TimeframeProfile;
     bull_plan: TradePlan;
     bear_plan: TradePlan;
   } | null;
+  timeframe_profile?: TimeframeProfile | null;
   similar_samples: {
     count: number;
     up_pct: number;
@@ -711,6 +744,7 @@ export interface LayerToggles {
   macro: boolean;
   plan: boolean;
   dual_ma: boolean;
+  six_ma: boolean;
   ma5: boolean;
   ma10: boolean;
   ma20: boolean;

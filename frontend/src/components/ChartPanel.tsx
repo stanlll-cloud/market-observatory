@@ -15,7 +15,7 @@ import {
   type SeriesMarker,
   type Time,
 } from 'lightweight-charts';
-import { computeBollinger, computeSma } from '../utils/indicators';
+import { computeBollinger, computeEma, computeSma } from '../utils/indicators';
 import type {
   AnalyzeResponse,
   Candle,
@@ -184,6 +184,21 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       return true;
     }
   });
+  const [maxRiskUsd, setMaxRiskUsd] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem('obs_plan_risk_usd'));
+      return Number.isFinite(v) && v > 0 ? v : 100;
+    } catch {
+      return 100;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('obs_plan_risk_usd', String(maxRiskUsd));
+    } catch {
+      // ignore
+    }
+  }, [maxRiskUsd]);
 
   const prevChartKeyRef = useRef<string>('');
   const prevStructSigRef = useRef<string>('');
@@ -839,7 +854,33 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       fastSeries.setData(fastPts);
     }
 
-    // 4.5 Fibonacci Retracement (0.382 / 0.5 / 0.618)
+    // 4.25 币哥 6 线双均线 (MA + EMA 20 / 60 / 120)
+    if (layers.six_ma && data.candles.length >= 20) {
+      const sixDefs: Array<{ period: number; kind: 'sma' | 'ema'; color: string; width: 1 | 2; dashed?: boolean; title: string }> = [
+        { period: 20, kind: 'sma', color: '#EAB308', width: 2, title: 'MA20' },
+        { period: 20, kind: 'ema', color: '#CA8A04', width: 1, dashed: true, title: 'EMA20' },
+        { period: 60, kind: 'sma', color: '#2563EB', width: 2, title: 'MA60' },
+        { period: 60, kind: 'ema', color: '#60A5FA', width: 1, dashed: true, title: 'EMA60' },
+        { period: 120, kind: 'sma', color: '#9333EA', width: 2, title: 'MA120' },
+        { period: 120, kind: 'ema', color: '#F43F5E', width: 1, dashed: true, title: 'EMA120' },
+      ];
+      for (const def of sixDefs) {
+        const pts = def.kind === 'sma' ? computeSma(data.candles, def.period) : computeEma(data.candles, def.period);
+        if (!pts.length) continue;
+        const s = mainChart.addSeries(LineSeries, {
+          color: def.color,
+          lineWidth: def.width,
+          lineStyle: def.dashed ? LineStyle.Dashed : LineStyle.Solid,
+          priceLineVisible: false,
+          lastValueVisible: def.kind === 'sma',
+          crosshairMarkerVisible: false,
+          title: def.kind === 'sma' ? def.title : undefined,
+        });
+        s.setData(pts.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })));
+      }
+    }
+
+    // 4.5 Fibonacci Retracement (0.382 / 0.5 / 0.618) + Extensions (1.618 / 2.618 / 3.618)
     if (layers.fib && data.analysis.fibonacci?.levels?.length) {
       for (const lv of data.analysis.fibonacci.levels) {
         const isGolden = lv.ratio === '0.618';
@@ -850,6 +891,18 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           lineStyle: isGolden ? LineStyle.Dashed : LineStyle.Dotted,
           axisLabelVisible: true,
           title: `Fib ${lv.ratio}`,
+        });
+      }
+      const refClose = lastC.close || 1;
+      for (const ext of data.analysis.fibonacci.extensions || []) {
+        if (ext.price <= refClose * 0.4 || ext.price >= refClose * 2.2) continue;
+        candleSeries.createPriceLine({
+          price: ext.price,
+          color: '#D97706',
+          lineWidth: 1,
+          lineStyle: LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: `Ext ${ext.ratio}`,
         });
       }
     }
@@ -1814,6 +1867,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       color2: '#2563EB',
     });
   }
+  if (layers.six_ma) activeChips.push({ key: 'six_ma', label: lang === 'zh' ? '6线 20/60/120' : '6-MA 20/60/120', color: '#9333EA', color2: '#EAB308' });
   if (layers.ma5) activeChips.push({ key: 'ma5', label: 'MA5', color: '#2563EB' });
   if (layers.ma10) activeChips.push({ key: 'ma10', label: 'MA10', color: '#D97706' });
   if (layers.ma20) activeChips.push({ key: 'ma20', label: 'MA20', color: '#0D9488' });
@@ -2049,7 +2103,22 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           </div>
         )}
 
-        {layers.plan && activePlan && (
+        {layers.plan && activePlan && (() => {
+          const tfProf = data?.analysis.timeframe_profile;
+          const tfTag = tfProf?.interval_zh || interval.toUpperCase();
+          const entryMid = (activePlan.entry_low + activePlan.entry_high) / 2;
+          const stopDist = Math.abs(entryMid - activePlan.stop_loss);
+          const safeRisk = Number.isFinite(maxRiskUsd) && maxRiskUsd > 0 ? maxRiskUsd : 100;
+          const qty = stopDist > 0 ? safeRisk / stopDist : 0;
+          const notional = qty * entryMid;
+          const rr1 = activePlan.risk_gate?.rr_t1 ?? (stopDist > 0 ? Math.abs(activePlan.t1 - entryMid) / stopDist : 0);
+          const estProfit = safeRisk * rr1;
+          const fmtQty = (q: number) => (q >= 100 ? q.toFixed(1) : q >= 1 ? q.toFixed(3) : q.toFixed(4));
+          const fmtSignedPct = (pct: number | undefined, fallbackTarget: number) => {
+            const p = pct !== undefined ? pct : (entryMid > 0 ? ((fallbackTarget - entryMid) / entryMid) * 100 : 0);
+            return `${p >= 0 ? '+' : ''}${p.toFixed(1)}%`;
+          };
+          return (
           <div className={`plan-overlay ${planCollapsed ? 'collapsed' : ''}`}>
             <div
               className="plan-overlay-head"
@@ -2058,11 +2127,11 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
               <span>
                 {lang === 'zh'
                   ? activePlanSide === 'bull'
-                    ? '多空计划'
-                    : '空头计划'
+                    ? `${tfTag} · 多头计划`
+                    : `${tfTag} · 空头计划`
                   : activePlanSide === 'bull'
-                  ? 'Bull Plan'
-                  : 'Bear Plan'}
+                  ? `${interval.toUpperCase()} Bull Plan`
+                  : `${interval.toUpperCase()} Bear Plan`}
                 {planCollapsed ? ` · ${fmtPrice(activePlan.entry_low)}` : ''}
               </span>
               <button
@@ -2075,6 +2144,18 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
             </div>
             {!planCollapsed && (
               <>
+                {tfProf && (
+                  <div className="plan-tf-strip">
+                    <span>
+                      <b>{lang === 'zh' ? tfProf.style_zh : tfProf.style_en}</b> · {lang === 'zh' ? `持仓 ${tfProf.holding_zh}` : tfProf.holding_en}
+                    </span>
+                    <span className="plan-tf-sub">
+                      {lang === 'zh'
+                        ? `大势看 ${tfProf.htf_zh}${tfProf.ltf ? ` · 入场切 ${tfProf.ltf_zh}` : ''}`
+                        : `HTF ${tfProf.htf ? tfProf.htf.toUpperCase() : 'Self'}${tfProf.ltf ? ` · LTF ${tfProf.ltf.toUpperCase()}` : ''}`}
+                    </span>
+                  </div>
+                )}
                 <div className="plan-tabs">
                   <button
                     className={`plan-tab ${activePlanSide === 'bull' ? 'active bull' : ''}`}
@@ -2134,7 +2215,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                           : '空单止盈 T2'
                         : 'Target 2 (T2)'}
                     </span>
-                    <span className="plan-val">{fmtPrice(activePlan.t2)}</span>
+                    <span className="plan-val">
+                      {fmtPrice(activePlan.t2)} <em className="plan-pct">({fmtSignedPct(activePlan.t2_pct, activePlan.t2)})</em>
+                    </span>
                   </div>
                   <div className="plan-box target">
                     <span className="plan-lbl">
@@ -2144,7 +2227,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                           : '空单止盈 T1'
                         : 'Target 1 (T1)'}
                     </span>
-                    <span className="plan-val">{fmtPrice(activePlan.t1)}</span>
+                    <span className="plan-val">
+                      {fmtPrice(activePlan.t1)} <em className="plan-pct">({fmtSignedPct(activePlan.t1_pct, activePlan.t1)})</em>
+                    </span>
                   </div>
                   <div className="plan-box entry">
                     <span className="plan-lbl">
@@ -2166,7 +2251,30 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                           : '空单止损'
                         : 'Stop Loss'}
                     </span>
-                    <span className="plan-val">{fmtPrice(activePlan.stop_loss)}</span>
+                    <span className="plan-val">
+                      {fmtPrice(activePlan.stop_loss)} <em className="plan-pct">({fmtSignedPct(activePlan.stop_pct, activePlan.stop_loss)})</em>
+                    </span>
+                  </div>
+                  <div className="plan-sizer">
+                    <div className="plan-sizer-top">
+                      <span>{lang === 'zh' ? '以损定仓 · 最多亏$' : 'Max Risk $'}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        step={10}
+                        className="plan-risk-input"
+                        value={maxRiskUsd}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setMaxRiskUsd(Number.isFinite(v) && v > 0 ? v : 100);
+                        }}
+                      />
+                    </div>
+                    <div className="plan-sizer-metrics">
+                      <span>{lang === 'zh' ? '开仓量' : 'Qty'} <b>{fmtQty(qty)}</b></span>
+                      <span>{lang === 'zh' ? '名义' : 'Val'} <b>${Math.round(notional).toLocaleString('en-US')}</b></span>
+                      <span className="bull">{lang === 'zh' ? 'T1盈' : 'T1'} <b>+${Math.round(estProfit)}</b></span>
+                    </div>
                   </div>
                   {onExportPine && (
                     <button
@@ -2181,7 +2289,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
               </>
             )}
           </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* 盘中实时震荡/趋势状态带（位于 MACD 正上方） */}

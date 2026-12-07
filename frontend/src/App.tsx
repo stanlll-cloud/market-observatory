@@ -150,6 +150,7 @@ export function App() {
     macro: true,
     plan: true,
     dual_ma: true,
+    six_ma: false,
     ma5: false,
     ma10: false,
     ma20: false,
@@ -211,6 +212,7 @@ export function App() {
         macro: true,
         plan: true,
         dual_ma: true,
+        six_ma: false,
         ma5: false,
         ma10: false,
         ma20: false,
@@ -235,6 +237,37 @@ export function App() {
         projection: false,
         fractals: false,
       }));
+    } else if (preset === 'six_ma') {
+      setLayers((p) => ({
+        ...p,
+        macro: true,
+        plan: true,
+        dual_ma: false,
+        six_ma: true,
+        ma5: false,
+        ma10: false,
+        ma20: false,
+        ma60: false,
+        ma120: false,
+        ma200: false,
+        boll: false,
+        volume: true,
+        macd: true,
+        bull_band: false,
+        deduct: false,
+        regime: true,
+        vwap: false,
+        vpvr: false,
+        fvg: false,
+        absorption: false,
+        fib: true,
+        strokes: false,
+        segments: false,
+        centers: false,
+        signals: false,
+        projection: false,
+        fractals: false,
+      }));
     } else if (preset === 'bull20w') {
       setIntervalVal('1w');
       setLayers((p) => ({
@@ -243,6 +276,7 @@ export function App() {
         regime: true,
         bull_band: true,
         dual_ma: false,
+        six_ma: false,
         volume: true,
         macd: true,
         vpvr: false,
@@ -259,6 +293,7 @@ export function App() {
         ...p,
         macro: true,
         dual_ma: true,
+        six_ma: false,
         bull_band: false,
         volume: true,
         macd: true,
@@ -276,6 +311,7 @@ export function App() {
         ...p,
         macro: true,
         dual_ma: true,
+        six_ma: false,
         bull_band: false,
         volume: true,
         macd: true,
@@ -290,6 +326,7 @@ export function App() {
       setLayers((p) => ({
         ...p,
         dual_ma: false,
+        six_ma: false,
         ma5: false,
         ma10: false,
         ma20: false,
@@ -2372,14 +2409,15 @@ export function App() {
                 className={`pro-tool-btn ${dualChartMode ? 'active' : ''}`}
                 onClick={() => {
                   if (!dualChartMode && secondaryInterval === interval) {
-                    const nextSec =
-                      interval === '1m' || interval === '5m' || interval === '15m'
-                        ? '4h'
-                        : interval === '1h'
-                        ? '1d'
-                        : interval === '4h'
-                        ? '1d'
-                        : '1h';
+                    const prof = data?.analysis.timeframe_profile;
+                    const paired = prof?.htf || prof?.ltf;
+                    const nextSec = paired
+                      ? (paired.includes('/') ? '4h' : paired)
+                      : interval === '1m' || interval === '5m' || interval === '15m'
+                      ? '4h'
+                      : interval === '1h' || interval === '4h'
+                      ? '1d'
+                      : '1h';
                     setSecondaryInterval(nextSec);
                   }
                   setDualChartMode((v) => !v);
@@ -2454,6 +2492,50 @@ export function App() {
               </button>
             </div>
           </div>
+
+          {/* Timeframe Horizon & MTF Alignment Pill Bar */}
+          {data?.analysis.timeframe_profile && (() => {
+            const tp = data.analysis.timeframe_profile;
+            const jumpTf = (tf: string | null) => {
+              if (!tf) return;
+              const target = tf.includes('/') ? '4h' : tf;
+              setIsPlaying(false);
+              setReplayIndex(-1);
+              setIntervalVal(target);
+            };
+            return (
+              <div className="tf-match-bar">
+                <span className="tf-match-badge">
+                  📌 {lang === 'zh' ? `${tp.style_zh} · 持仓 ${tp.holding_zh}` : `${tp.style_en} · Hold ${tp.holding_en}`}
+                </span>
+                <span className="tf-match-guide">
+                  {lang === 'zh' ? tp.guide_zh : tp.guide_en}
+                </span>
+                <div className="tf-match-jumps">
+                  {tp.htf && (
+                    <button
+                      type="button"
+                      className="tf-match-jump htf"
+                      onClick={() => jumpTf(tp.htf)}
+                      title={lang === 'zh' ? `切到上一级 ${tp.htf_zh} 看大势` : `Jump to HTF ${tp.htf}`}
+                    >
+                      {lang === 'zh' ? `大势→${tp.htf_zh}` : `HTF→${tp.htf?.toUpperCase()}`}
+                    </button>
+                  )}
+                  {tp.ltf && (
+                    <button
+                      type="button"
+                      className="tf-match-jump ltf"
+                      onClick={() => jumpTf(tp.ltf)}
+                      title={lang === 'zh' ? `切到次级 ${tp.ltf_zh} 找入场` : `Jump to LTF ${tp.ltf}`}
+                    >
+                      {lang === 'zh' ? `入场→${tp.ltf_zh}` : `LTF→${tp.ltf?.toUpperCase()}`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Floating Chart Price Alerts & MA Crossover Push Drawer */}
           {alertsOpen && (

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, GripHorizontal, Search, SlidersHorizontal, X } from 'lucide-react';
 import type { LangType, LayerToggles } from '../types';
 
-export type IndicatorPreset = 'clean' | 'bull20w' | 'smart_money' | 'chanlun' | 'naked';
+export type IndicatorPreset = 'clean' | 'six_ma' | 'bull20w' | 'smart_money' | 'chanlun' | 'naked';
 
 interface MaConfig {
   type: 'ema' | 'sma';
@@ -131,6 +131,16 @@ export const IndicatorModal: React.FC<IndicatorModalProps> = ({
         descEn: 'High-contrast vivid yellow fast / blue slow MA + crosses',
         color: '#FACC15',
         keywords: 'ema sma dual ma 双均线 均线 趋势 20 60',
+      },
+      {
+        key: 'six_ma',
+        group: 'trend',
+        titleZh: '币哥 6 线双均线 (MA/EMA 20·60·120)',
+        titleEn: '6-Line Dual MA (MA+EMA 20/60/120)',
+        descZh: 'MA/EMA 双轨叠加：20黄 · 60蓝 · 120紫红，一眼识别均线密集与发散',
+        descEn: 'Overlaid MA + EMA (20 yellow / 60 blue / 120 magenta) for convergence/expansion',
+        color: '#9333EA',
+        keywords: 'six ma 6线 双均线 币哥 ema120 ma120 20 60 120 均线密集',
       },
       {
         key: 'ma5',
@@ -471,6 +481,7 @@ export const IndicatorModal: React.FC<IndicatorModalProps> = ({
         {(
           [
             ['clean', isZh ? '简洁趋势' : 'Clean'],
+            ['six_ma', isZh ? '6线双均线' : '6-Line MA'],
             ['bull20w', isZh ? '20W带' : '20W Band'],
             ['smart_money', isZh ? '机构筹码' : 'Smart Money'],
             ['chanlun', isZh ? '缠论全量' : 'ChanLun'],

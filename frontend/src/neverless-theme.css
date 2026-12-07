@@ -2714,3 +2714,125 @@ select:focus {
 .pine-modal-foot a:hover {
   text-decoration: underline;
 }
+
+/* ── Timeframe Horizon Match Bar & Adaptive Plan Overlay Addons ──────────────── */
+.tf-match-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px 14px;
+  background: #F7F2E6;
+  border-bottom: 1px solid #E5DEC9;
+  font-size: 11.5px;
+  color: #3F3C36;
+}
+.tf-match-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #EFE8D6;
+  border: 1px solid #D8CEB6;
+  color: #141413;
+  font-weight: 700;
+  font-size: 11px;
+}
+.tf-match-guide {
+  color: #555148;
+  font-weight: 500;
+}
+.tf-match-jumps {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tf-match-jump {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #D2C8B4;
+  background: #FFFFFF;
+  color: #141413;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.tf-match-jump.htf:hover {
+  border-color: #2563EB;
+  color: #2563EB;
+  background: #EFF6FF;
+}
+.tf-match-jump.ltf:hover {
+  border-color: #F05C00;
+  color: #C2410C;
+  background: #FFF7ED;
+}
+
+.plan-tf-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 7px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  background: #F4EFE2;
+  border: 1px solid #E2D9C5;
+  font-size: 10.5px;
+  color: #3B3832;
+}
+.plan-tf-sub {
+  color: #6B665C;
+  font-size: 10px;
+}
+.plan-pct {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  color: #6B665C;
+  margin-left: 3px;
+}
+
+.plan-sizer {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #F4EFE2;
+  border: 1px solid #E0D7C3;
+  font-size: 10.5px;
+  color: #2E2C27;
+}
+.plan-sizer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+.plan-risk-input {
+  width: 62px !important;
+  padding: 2px 5px !important;
+  font-size: 11px !important;
+  font-family: var(--mono);
+  font-weight: 700;
+  text-align: right;
+  border-radius: 6px !important;
+}
+.plan-sizer-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  color: #5F5C55;
+}
+.plan-sizer-metrics b {
+  color: #141413;
+  font-family: var(--mono);
+}
+.plan-sizer-metrics .bull b {
+  color: #D93829;
+}
+
