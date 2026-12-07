@@ -513,11 +513,14 @@ def compute_fibonacci_confluence(
     candles: List[Dict[str, Any]],
     dual_ma: Dict[str, Any],
     lookback: int = 120,
+    interval: str = "1h",
 ) -> Dict[str, Any]:
+    use_log_pref = (interval or "1h").lower().strip() in ("1d", "1w")
     window = candles[-lookback:] if len(candles) > lookback else candles
     if len(window) < 10:
         return {
             "direction": "up",
+            "scale": "log" if use_log_pref else "linear",
             "swing_high": 0.0,
             "swing_low": 0.0,
             "levels": [],
@@ -535,6 +538,7 @@ def compute_fibonacci_confluence(
     if span <= 0:
         return {
             "direction": "up",
+            "scale": "log" if use_log_pref else "linear",
             "swing_high": round(swing_high, 4),
             "swing_low": round(swing_low, 4),
             "levels": [],
@@ -545,6 +549,11 @@ def compute_fibonacci_confluence(
         }
 
     last_close = float(window[-1]["close"])
+    use_log = use_log_pref and swing_low > 0 and swing_high > swing_low
+    ext_ratios = (("1.272", 1.272), ("1.618", 1.618), ("2.618", 2.618))
+    if not use_log:
+        ext_ratios = (("1.272", 1.272), ("1.618", 1.618), ("2.618", 2.618))
+
     # 若低点在先、高点在后，说明主波段向上，回撤从高点往下算；反之从低点往上算反抽
     if low_idx < high_idx:
         direction = "up"
@@ -553,11 +562,19 @@ def compute_fibonacci_confluence(
             {"ratio": "0.5", "price": round(swing_high - span * 0.5, 4), "kind": "retrace"},
             {"ratio": "0.618", "price": round(swing_high - span * 0.618, 4), "kind": "retrace"},
         ]
-        ext_levels = [
-            {"ratio": r_lbl, "price": round(swing_low + span * r_val, 4), "kind": "extension"}
-            for r_lbl, r_val in (("1.618", 1.618), ("2.618", 2.618), ("3.618", 3.618))
-            if swing_low + span * r_val > 0
-        ]
+        if use_log:
+            ratio_base = swing_high / swing_low
+            ext_levels = [
+                {"ratio": r_lbl, "price": round(swing_low * (ratio_base ** r_val), 4), "kind": "extension"}
+                for r_lbl, r_val in ext_ratios
+                if swing_low * (ratio_base ** r_val) > 0
+            ]
+        else:
+            ext_levels = [
+                {"ratio": r_lbl, "price": round(swing_low + span * r_val, 4), "kind": "extension"}
+                for r_lbl, r_val in ext_ratios
+                if swing_low + span * r_val > 0
+            ]
     else:
         direction = "down"
         levels = [
@@ -565,11 +582,19 @@ def compute_fibonacci_confluence(
             {"ratio": "0.5", "price": round(swing_low + span * 0.5, 4), "kind": "retrace"},
             {"ratio": "0.618", "price": round(swing_low + span * 0.618, 4), "kind": "retrace"},
         ]
-        ext_levels = [
-            {"ratio": r_lbl, "price": round(swing_high - span * r_val, 4), "kind": "extension"}
-            for r_lbl, r_val in (("1.618", 1.618), ("2.618", 2.618), ("3.618", 3.618))
-            if (swing_high - span * r_val) >= last_close * 0.25 and (swing_high - span * r_val) > 0
-        ]
+        if use_log:
+            ratio_base = swing_high / swing_low
+            ext_levels = [
+                {"ratio": r_lbl, "price": round(swing_high / (ratio_base ** r_val), 4), "kind": "extension"}
+                for r_lbl, r_val in ext_ratios
+                if (swing_high / (ratio_base ** r_val)) >= last_close * 0.20 and (swing_high / (ratio_base ** r_val)) > 0
+            ]
+        else:
+            ext_levels = [
+                {"ratio": r_lbl, "price": round(swing_high - span * r_val, 4), "kind": "extension"}
+                for r_lbl, r_val in ext_ratios
+                if (swing_high - span * r_val) >= last_close * 0.25 and (swing_high - span * r_val) > 0
+            ]
 
     fast_v = dual_ma.get("fast_val", 0.0)
     slow_v = dual_ma.get("slow_val", 0.0)
@@ -587,6 +612,7 @@ def compute_fibonacci_confluence(
         ratio, ma_zh, ma_en = matches[0]
         return {
             "direction": direction,
+            "scale": "log" if use_log else "linear",
             "swing_high": round(swing_high, 4),
             "swing_low": round(swing_low, 4),
             "levels": levels,
@@ -598,6 +624,7 @@ def compute_fibonacci_confluence(
 
     return {
         "direction": direction,
+        "scale": "log" if use_log else "linear",
         "swing_high": round(swing_high, 4),
         "swing_low": round(swing_low, 4),
         "levels": levels,
@@ -2208,7 +2235,7 @@ def analyze_structure(
     if buy_advice and buy_advice.get("crash_lock"):
         apply_htf_to_risk_gates(plans, None, last_price, dual_ma, crash_lock=True)
     options_advice = _build_options_advice(candles, dual_ma, market=market, interval=interval)
-    fibonacci = compute_fibonacci_confluence(candles, dual_ma)
+    fibonacci = compute_fibonacci_confluence(candles, dual_ma, interval=interval)
     regime = detect_consolidation_regime(candles, dual_ma, market=market)
     vwap = compute_vwap(candles, interval)
     absorption = detect_absorption_signals(candles)

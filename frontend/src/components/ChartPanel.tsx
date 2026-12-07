@@ -880,7 +880,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
     }
 
-    // 4.5 Fibonacci Retracement (0.382 / 0.5 / 0.618) + Extensions (1.618 / 2.618 / 3.618)
+    // 4.5 Fibonacci Retracement (0.382 / 0.5 / 0.618) + Extensions (1.272 / 1.618 / 2.618)
     if (layers.fib && data.analysis.fibonacci?.levels?.length) {
       for (const lv of data.analysis.fibonacci.levels) {
         const isGolden = lv.ratio === '0.618';
@@ -894,6 +894,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         });
       }
       const refClose = lastC.close || 1;
+      const extPrefix = data.analysis.fibonacci.scale === 'log' ? 'Log Ext' : 'Ext';
       for (const ext of data.analysis.fibonacci.extensions || []) {
         if (ext.price <= refClose * 0.4 || ext.price >= refClose * 2.2) continue;
         candleSeries.createPriceLine({
@@ -902,7 +903,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           lineWidth: 1,
           lineStyle: LineStyle.Dashed,
           axisLabelVisible: true,
-          title: `Ext ${ext.ratio}`,
+          title: `${extPrefix} ${ext.ratio}`,
         });
       }
     }

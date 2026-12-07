@@ -228,6 +228,7 @@ export interface FibonacciLevel {
 
 export interface FibonacciData {
   direction: 'up' | 'down';
+  scale?: 'log' | 'linear';
   swing_high: number;
   swing_low: number;
   levels: FibonacciLevel[];
