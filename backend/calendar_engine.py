@@ -112,7 +112,7 @@ CURATED_MACRO_RULES: List[Tuple[Tuple[str, ...], str, str, str, str]] = [
         "开盘前留意期指跳空方向，顺日线大均线低吸或反抽做空，忌逆势接飞刀",
     ),
     (
-        ("initial jobless", "adp employment", "cb consumer confidence", "michigan consumer", "ism manufacturing", "ism services", "ism non-manufacturing"),
+        ("initial jobless", "unemployment claims", "adp employment", "cb consumer confidence", "michigan consumer", "ism manufacturing", "ism services", "ism non-manufacturing"),
         "美国核心景气/就业指标",
         "medium",
         "美股盘前/盘中重要情绪催化剂，常带来短线变盘脉冲",
@@ -131,6 +131,7 @@ SPECIFIC_MACRO_ZH: List[Tuple[str, str]] = [
     ("non-farm", "美国非农就业人数 (NFP)"),
     ("unemployment rate", "美国失业率"),
     ("fomc minutes", "美联储 FOMC 会议纪要"),
+    ("federal funds rate", "美联储 FOMC 利率决议"),
     ("powell", "美联储主席鲍威尔讲话"),
     ("gdp", "美国 GDP 经济增速"),
     ("retail sales", "美国零售销售月率"),
@@ -138,6 +139,7 @@ SPECIFIC_MACRO_ZH: List[Tuple[str, str]] = [
     ("ppi", "美国 PPI 生产者通胀"),
     ("durable goods", "美国耐用品订单"),
     ("initial jobless", "美国当周初请失业金"),
+    ("unemployment claims", "美国当周初请失业金"),
     ("adp employment", "美国 ADP 小非农就业"),
     ("cb consumer confidence", "美国谘商会消费者信心"),
     ("michigan consumer", "密歇根消费者信心指数"),
@@ -261,11 +263,138 @@ def _parse_earnings_time(raw: Optional[str]) -> Tuple[str, str, str]:
     return "TNS", "盘后/待定", "TBA"
 
 
-async def _fetch_day_econ(date_str: str, sem: asyncio.Semaphore) -> List[Dict[str, Any]]:
+async def _detect_nasdaq_econ_offset(now_et: datetime, sem: asyncio.Semaphore) -> int:
+    """Self-calibrate Nasdaq economicevents UTC-to-ET +1d shift using Sat/Sun row counts."""
+    ckey = "nasdaq_econ_offset_v1"
+    cached = _calendar_cache.get(ckey, ttl_override=21600)
+    if cached is not None:
+        return int(cached)
+
+    days_to_sat = (5 - now_et.weekday()) % 7
+    sat_dt = now_et + timedelta(days=days_to_sat)
+    sun_dt = sat_dt + timedelta(days=1)
+    sat_str = sat_dt.strftime("%Y-%m-%d")
+    sun_str = sun_dt.strftime("%Y-%m-%d")
+
+    async def _count_rows(d_str: str) -> Optional[int]:
+        async with sem:
+            data = await _http_get_json(
+                "https://api.nasdaq.com/api/calendar/economicevents",
+                params={"date": d_str},
+                headers=NASDAQ_HEADERS,
+            )
+        if not isinstance(data, dict):
+            return None
+        rows = ((data.get("data") or {}).get("rows")) or []
+        return len(rows) if isinstance(rows, list) else 0
+
+    try:
+        sat_cnt, sun_cnt = await asyncio.gather(_count_rows(sat_str), _count_rows(sun_str))
+        if sat_cnt is not None and sun_cnt is not None:
+            if sat_cnt >= 5 and sun_cnt == 0:
+                offset = 1
+            elif sat_cnt == 0:
+                offset = 0
+            else:
+                offset = 1
+            _calendar_cache.set(ckey, offset)
+            return offset
+    except Exception:
+        pass
+    return 1
+
+
+async def _fetch_ff_thisweek_econ(dates_set: set) -> Tuple[List[Dict[str, Any]], set]:
+    """Fetch authoritative current-week US macro events from ForexFactory JSON."""
+    ff_headers = {
+        "User-Agent": YAHOO_UA,
+        "Accept": "application/json, text/plain, */*",
+    }
+    try:
+        rows = await _http_get_json(
+            "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+            headers=ff_headers,
+        )
+    except Exception:
+        rows = None
+
+    if not isinstance(rows, list) or not rows:
+        return [], set()
+
+    ff_dates = []
+    out: List[Dict[str, Any]] = []
+    seen = set()
+
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        raw_date = str(r.get("date") or "").strip()
+        if not raw_date:
+            continue
+        try:
+            dt_raw = datetime.fromisoformat(raw_date)
+        except Exception:
+            continue
+        dt_et = dt_raw.astimezone(ET_TZ) if dt_raw.tzinfo else dt_raw.replace(tzinfo=ET_TZ)
+        ff_dates.append(dt_et.date())
+
+        if _clean_val(r.get("country")).upper() != "USD":
+            continue
+        date_str = dt_et.strftime("%Y-%m-%d")
+        if date_str not in dates_set:
+            continue
+
+        title = _clean_val(r.get("title"))
+        matched = _match_curated_macro(title, "United States")
+        if not matched:
+            continue
+
+        zh_name, impact, why_zh, playbook_zh = matched
+        dt_cst = dt_et.astimezone(CST_TZ)
+        et_time = dt_et.strftime("%H:%M")
+        dedup_key = (date_str, et_time, zh_name)
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+
+        out.append({
+            "id": f"econ:{date_str}:{et_time}:{len(out)}",
+            "date": date_str,
+            "et_time": et_time,
+            "cst_date": dt_cst.strftime("%Y-%m-%d"),
+            "cst_time": dt_cst.strftime("%H:%M"),
+            "timestamp": int(dt_et.timestamp()),
+            "all_day": False,
+            "country": "United States",
+            "country_label": "🇺🇸 美国",
+            "event": title,
+            "event_zh": zh_name,
+            "impact": impact,
+            "actual": "",
+            "consensus": _clean_val(r.get("forecast")),
+            "previous": _clean_val(r.get("previous")),
+            "why_zh": why_zh,
+            "playbook_zh": playbook_zh,
+            "description": "",
+            "source": "forexfactory",
+        })
+
+    covered_dates: set = set()
+    if ff_dates:
+        min_d = min(ff_dates)
+        max_d = max(ff_dates)
+        span = max(0, min(14, (max_d - min_d).days))
+        covered_dates = {(min_d + timedelta(days=k)).strftime("%Y-%m-%d") for k in range(span + 1)}
+
+    return out, covered_dates
+
+
+async def _fetch_day_econ(date_str: str, sem: asyncio.Semaphore, query_offset: int = 0) -> List[Dict[str, Any]]:
+    query_date = (datetime.strptime(date_str, "%Y-%m-%d") + timedelta(days=query_offset)).strftime("%Y-%m-%d")
     async with sem:
         data = await _http_get_json(
             "https://api.nasdaq.com/api/calendar/economicevents",
-            params={"date": date_str},
+            params={"date": query_date},
             headers=NASDAQ_HEADERS,
         )
     if not isinstance(data, dict):
@@ -388,7 +517,7 @@ async def _fetch_day_earnings(date_str: str, today_date: datetime, sem: asyncio.
 
 async def fetch_calendar_data(force: bool = False) -> Dict[str, Any]:
     """Fetch curated 6-day macro防插针 & major US earnings避雷 calendar."""
-    cache_key = "macro_earnings_calendar_v2"
+    cache_key = "macro_earnings_calendar_v3"
     if not force:
         cached = _calendar_cache.get(cache_key)
         if cached is not None:
@@ -405,17 +534,47 @@ async def fetch_calendar_data(force: bool = False) -> Dict[str, Any]:
         sem = asyncio.Semaphore(3)
 
         try:
-            econ_tasks = [_fetch_day_econ(d, sem) for d in dates]
+            offset = await _detect_nasdaq_econ_offset(now_et, sem)
+            ff_task = _fetch_ff_thisweek_econ(set(dates))
+            econ_tasks = [_fetch_day_econ(d, sem, query_offset=offset) for d in dates]
             earn_tasks = [_fetch_day_earnings(d, now_et, sem) for d in dates]
-            results = await asyncio.gather(*econ_tasks, *earn_tasks, return_exceptions=True)
+            results = await asyncio.gather(ff_task, *econ_tasks, *earn_tasks, return_exceptions=True)
 
-            econ_raw = results[: len(dates)]
-            earn_raw = results[len(dates):]
+            ff_res = results[0]
+            econ_raw = results[1 : 1 + len(dates)]
+            earn_raw = results[1 + len(dates):]
 
-            econ_events: List[Dict[str, Any]] = []
+            ff_events: List[Dict[str, Any]] = []
+            ff_covered_dates: set = set()
+            if isinstance(ff_res, tuple) and len(ff_res) == 2:
+                ff_events, ff_covered_dates = ff_res
+
+            nasdaq_events: List[Dict[str, Any]] = []
             for day_list in econ_raw:
                 if isinstance(day_list, list):
-                    econ_events.extend(day_list)
+                    nasdaq_events.extend(day_list)
+
+            nq_index: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+            for ne in nasdaq_events:
+                k = (ne["date"], ne["et_time"], ne["event_zh"])
+                if k not in nq_index:
+                    nq_index[k] = ne
+
+            econ_events: List[Dict[str, Any]] = []
+            if ff_covered_dates:
+                for fe in ff_events:
+                    match_ne = nq_index.get((fe["date"], fe["et_time"], fe["event_zh"]))
+                    if match_ne:
+                        if match_ne.get("actual") and not fe.get("actual"):
+                            fe["actual"] = match_ne["actual"]
+                        if match_ne.get("description") and not fe.get("description"):
+                            fe["description"] = match_ne["description"]
+                    econ_events.append(fe)
+                for ne in nasdaq_events:
+                    if ne["date"] not in ff_covered_dates:
+                        econ_events.append(ne)
+            else:
+                econ_events = nasdaq_events
 
             earnings: List[Dict[str, Any]] = []
             all_index_earnings: List[Dict[str, Any]] = []
@@ -430,7 +589,10 @@ async def fetch_calendar_data(force: bool = False) -> Dict[str, Any]:
             earnings.sort(key=lambda e: (e["days_until"], not e["in_watchlist"], -e["market_cap"]))
 
             now_ts = int(time.time())
-            future_timed = [e for e in econ_events if not e["all_day"] and e["timestamp"] > now_ts]
+            future_timed = [
+                e for e in econ_events
+                if not e["all_day"] and not e.get("actual") and e["timestamp"] > now_ts
+            ]
             high_future = [e for e in future_timed if e["impact"] == "high"]
             med_future = [e for e in future_timed if e["impact"] == "medium"]
             next_event = (
@@ -446,7 +608,8 @@ async def fetch_calendar_data(force: bool = False) -> Dict[str, Any]:
                     by_symbol[sym] = item
 
             urgent_econ = sum(
-                1 for e in econ_events if not e["all_day"] and 0 <= (e["timestamp"] - now_ts) <= 172800
+                1 for e in econ_events
+                if not e["all_day"] and not e.get("actual") and 0 <= (e["timestamp"] - now_ts) <= 172800
             )
             urgent_watch_earn = sum(
                 1 for e in earnings if e["in_watchlist"] and 0 <= e["days_until"] <= 1
@@ -504,7 +667,7 @@ async def get_symbol_earnings_warning(symbol: str) -> Optional[Dict[str, Any]]:
     sym = (symbol or "").strip().upper()
     if not sym:
         return None
-    cached = _calendar_cache.get("macro_earnings_calendar_v2") or _calendar_cache.get_stale("macro_earnings_calendar_v2")
+    cached = _calendar_cache.get("macro_earnings_calendar_v3") or _calendar_cache.get_stale("macro_earnings_calendar_v3")
     if cached is None:
         try:
             cached = await asyncio.wait_for(fetch_calendar_data(), timeout=2.2)
