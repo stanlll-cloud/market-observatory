@@ -1,5 +1,5 @@
 """
-main.py — FastAPI 趋势判断工作台后端入口
+main.py — FastAPI 双均线交易台后端入口
 """
 
 import asyncio
@@ -40,7 +40,7 @@ async def lifespan(_app: FastAPI):
         await stop_radar_loop()
 
 
-app = FastAPI(title="Market Observatory API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="Dual-MA Trading Desk API", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -229,11 +229,11 @@ async def download_ios_webclip_profile(request: _Request):
 \t\t\t<key>IsRemovable</key>
 \t\t\t<true/>
 \t\t\t<key>Label</key>
-\t\t\t<string>观势看盘</string>
+\t\t\t<string>双均线交易台</string>
 \t\t\t<key>PayloadDescription</key>
-\t\t\t<string>观势 Market Observatory 桌面独立看盘应用</string>
+\t\t\t<string>双均线交易台 Dual-MA Trading Desk 桌面独立看盘应用</string>
 \t\t\t<key>PayloadDisplayName</key>
-\t\t\t<string>观势看盘</string>
+\t\t\t<string>双均线交易台</string>
 \t\t\t<key>PayloadIdentifier</key>
 \t\t\t<string>com.observatory.app.webclip</string>
 \t\t\t<key>PayloadType</key>
@@ -249,13 +249,13 @@ async def download_ios_webclip_profile(request: _Request):
 \t\t</dict>
 \t</array>
 \t<key>PayloadDescription</key>
-\t<string>一键将「观势 · Market Observatory」安装为 iPhone / iPad 主屏幕全屏独立 App</string>
+\t<string>一键将「双均线交易台 · Dual-MA Trading Desk」安装为 iPhone / iPad 主屏幕全屏独立 App</string>
 \t<key>PayloadDisplayName</key>
-\t<string>观势看盘 · Market Observatory</string>
+\t<string>双均线交易台 · Dual-MA Trading Desk</string>
 \t<key>PayloadIdentifier</key>
 \t<string>com.observatory.app.profile</string>
 \t<key>PayloadOrganization</key>
-\t<string>Market Observatory</string>
+\t<string>Dual-MA Trading Desk</string>
 \t<key>PayloadRemovalDisallowed</key>
 \t<false/>
 \t<key>PayloadType</key>

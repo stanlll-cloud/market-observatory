@@ -283,7 +283,7 @@ async def _evaluate_rule(rule: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     tf_map = {"1h": "1小时", "4h": "4小时", "1d": "日线", "1w": "周线"}
     tf_zh = tf_map.get(interval, interval.upper())
 
-    title = f"{action_emoji} 观势均线预警 · {symbol} {action_zh} {tf_zh} {ma_label}"
+    title = f"{action_emoji} 双均线交易台预警 · {symbol} {action_zh} {tf_zh} {ma_label}"
     lines = [
         f"标的：{symbol} ({market.upper()}) · 周期：{tf_zh}",
         f"现价：{_fmt_price(live_price)} vs 触发线：{_fmt_price(curr_trig)} ({rule['last_dist_pct']:+.2f}%)",
@@ -533,7 +533,7 @@ async def save_channel_config(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 async def send_test_notification() -> Dict[str, Any]:
     now_str = _now_cst_str()
-    title = "✅ 观势 · 均线穿越自动推送测试成功"
+    title = "✅ 双均线交易台 · 均线穿越自动推送测试成功"
     body = (
         "Telegram / Webhook 推送通道已打通。\n"
         f"后台每 {_channel_summary()['poll_sec']} 秒自动扫描均线穿越规则。\n"

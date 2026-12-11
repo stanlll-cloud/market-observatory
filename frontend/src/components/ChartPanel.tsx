@@ -1972,7 +1972,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       <div className="main-chart-wrap">
         <div className="chart-watermark">
           <div className="wm-sym">{data?.meta.symbol || 'BTCUSDT'}</div>
-          <div className="wm-sub">MARKET OBSERVATORY</div>
+          <div className="wm-sub">DUAL-MA TRADING DESK</div>
         </div>
 
         {/* IBKR / TradingView Floating Active Indicator Pills */}

@@ -66,10 +66,10 @@ export function generatePineScript(p: PineExportParams): string {
   const dateUtc = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 
   return `//@version=6
-// 观势 · Market Observatory Trade Plan & Hard Risk Gate
+// 双均线交易台 · Dual-MA Trade Plan & Hard Risk Gate
 // Symbol: ${escapePineStr(p.symbol)} (${escapePineStr(p.interval.toUpperCase())}) | Exported: ${dateUtc}
 // Open Source: ${REPO_URL}
-indicator("观势 · Market Observatory Plan", overlay = true, max_boxes_count = 10, max_lines_count = 10, max_labels_count = 10)
+indicator("双均线交易台 · Dual-MA Plan", overlay = true, max_boxes_count = 10, max_lines_count = 10, max_labels_count = 10)
 
 // ---- Trade Plan Inputs (editable in Settings)
 string iSymbol    = input.string("${escapePineStr(p.symbol)}", "Symbol")
@@ -162,7 +162,7 @@ if barstate.islast and entryMid > 0 and iStop > 0
     lbStop := label.new(x2, iStop, "SL " + str.tostring(iStop, format.mintick), xloc = xloc.bar_index, style = label.style_label_left, color = cBear, textcolor = color.white, size = size.small)
 
     // Top-right Risk Gate & Observatory HUD
-    table.cell(hud, 0, 0, "观势 · Market Observatory (" + iSymbol + " · " + iTimeframe + ")", text_color = cText, text_size = size.small, bgcolor = color.new(#1F2937, 0), text_halign = text.align_left)
+    table.cell(hud, 0, 0, "双均线交易台 · Dual-MA (" + iSymbol + " · " + iTimeframe + ")", text_color = cText, text_size = size.small, bgcolor = color.new(#1F2937, 0), text_halign = text.align_left)
     table.merge_cells(hud, 0, 0, 1, 0)
 
     table.cell(hud, 0, 1, sideTxt, text_color = isLong ? cBull : cBear, text_size = size.small, text_halign = text.align_left)

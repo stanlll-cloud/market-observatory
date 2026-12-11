@@ -528,7 +528,7 @@ export function App() {
       }, 6500);
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try {
-          new Notification('观势 · 价格预警触发', { body: msg });
+          new Notification('双均线交易台 · 价格预警触发', { body: msg });
         } catch {
           // ignore
         }
@@ -1749,9 +1749,9 @@ export function App() {
           <div className="brand-logo">
             <Activity size={18} />
           </div>
-          <span className="brand-zh">观势</span>
+          <span className="brand-zh">双均线交易台</span>
           <span className="brand-sep">/</span>
-          <span className="brand-en">MARKET OBSERVATORY</span>
+          <span className="brand-en">DUAL-MA TRADING DESK</span>
 
           <div className="view-switcher">
             <button
