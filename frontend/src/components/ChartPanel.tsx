@@ -1907,6 +1907,86 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
 
   const rangePresets = useMemo(() => getRangePresets(interval), [interval]);
 
+  const sixMaStatus = useMemo(() => {
+    if (!layers.six_ma || !data?.candles || data.candles.length < 25) return null;
+    const candles = data.candles;
+    const ma20 = computeSma(candles, 20);
+    const ema20 = computeEma(candles, 20);
+    const ma60 = computeSma(candles, 60);
+    const ema60 = computeEma(candles, 60);
+    const ma120 = computeSma(candles, 120);
+    const ema120 = computeEma(candles, 120);
+
+    const lastOf = (arr: { value: number }[]) => (arr.length ? arr[arr.length - 1].value : null);
+    const atBack = (arr: { value: number }[], back: number) =>
+      arr.length > back ? arr[arr.length - 1 - back].value : null;
+
+    const close = candles[candles.length - 1].close;
+    const prevClose = candles.length > 5 ? candles[candles.length - 6].close : close;
+    const e20 = lastOf(ema20);
+    const m20 = lastOf(ma20);
+    const e60 = lastOf(ema60);
+    const m60 = lastOf(ma60);
+    const e120 = candles.length >= 120 ? lastOf(ema120) : null;
+    const m120 = candles.length >= 120 ? lastOf(ma120) : null;
+
+    const curVals = [e20, m20, e60, m60, e120, m120].filter((v): v is number => v !== null && v > 0);
+    if (curVals.length < 2 || !close || !e20 || !e60) return null;
+
+    const spreadPct = ((Math.max(...curVals) - Math.min(...curVals)) / close) * 100;
+    const prevVals = [
+      atBack(ema20, 5),
+      atBack(ma20, 5),
+      atBack(ema60, 5),
+      atBack(ma60, 5),
+      candles.length >= 125 ? atBack(ema120, 5) : null,
+      candles.length >= 125 ? atBack(ma120, 5) : null,
+    ].filter((v): v is number => v !== null && v > 0);
+    const prevSpreadPct =
+      prevVals.length >= 2 && prevClose > 0
+        ? ((Math.max(...prevVals) - Math.min(...prevVals)) / prevClose) * 100
+        : spreadPct;
+
+    const recent = candles.slice(-14);
+    const atrPct =
+      recent.reduce((acc, c) => acc + ((c.high - c.low) / Math.max(c.close, 1e-9)) * 100, 0) /
+      Math.max(1, recent.length);
+    const denseThresh = Math.max(2.2, atrPct * 1.8);
+    const dist20 = ((close - e20) / e20) * 100;
+    const bullOrder = e20 > e60 && (e120 === null || e60 > e120) && close > e20;
+    const bearOrder = e20 < e60 && (e120 === null || e60 < e120) && close < e20;
+
+    let kind: 'dense' | 'bull_fan' | 'bear_fan' | 'transition' = 'transition';
+    let labelZh = spreadPct < prevSpreadPct ? '🔄 均线收拢 · 趋向密集' : '⚖️ 均线过渡 · 缠绕修整';
+    let labelEn = spreadPct < prevSpreadPct ? '🔄 Converging' : '⚖️ MA Transition';
+
+    if (spreadPct <= denseThresh) {
+      kind = 'dense';
+      labelZh = '⚡ 均线密集 · 变盘蓄势';
+      labelEn = '⚡ MA Coiling';
+    } else if (bullOrder && spreadPct >= prevSpreadPct * 0.98) {
+      kind = 'bull_fan';
+      const overExt = dist20 > Math.max(8, atrPct * 3.5);
+      labelZh = overExt ? '🚀 多头发散 · 乖离大勿追' : '🚀 多头发散 · 顺势持多';
+      labelEn = overExt ? '🚀 Overextended Bull' : '🚀 Bull Expansion';
+    } else if (bearOrder && spreadPct >= prevSpreadPct * 0.98) {
+      kind = 'bear_fan';
+      const overExt = dist20 < -Math.max(8, atrPct * 3.5);
+      labelZh = overExt ? '🔻 空头发散 · 超跌防反抽' : '🔻 空头发散 · 顺势偏空';
+      labelEn = overExt ? '🔻 Oversold Bear' : '🔻 Bear Expansion';
+    }
+
+    return {
+      kind,
+      labelZh,
+      labelEn,
+      spreadPct,
+      ema20: e20,
+      ema60: e60,
+      ema120: e120,
+    };
+  }, [layers.six_ma, data?.candles]);
+
   const handleSelectRange = (days: number | 'ALL', key: string) => {
     const mainChart = mainChartRef.current;
     const candles = data?.candles;
@@ -1994,6 +2074,18 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
               {data.analysis.dual_ma.ma_type.toUpperCase()}
               {data.analysis.dual_ma.slow_period}: {fmtPrice(data.analysis.dual_ma.slow_val)}
             </span>
+          </span>
+        )}
+        {layers.six_ma && sixMaStatus && (
+          <span
+            className={`six-ma-readout ${sixMaStatus.kind}`}
+            title={`EMA20 ${fmtPrice(sixMaStatus.ema20)} / EMA60 ${fmtPrice(sixMaStatus.ema60)}${
+              sixMaStatus.ema120 !== null ? ` / EMA120 ${fmtPrice(sixMaStatus.ema120)}` : ''
+            }`}
+          >
+            {lang === 'zh' ? sixMaStatus.labelZh : sixMaStatus.labelEn} ·{' '}
+            {lang === 'zh' ? '带宽 ' : 'Band '}
+            {sixMaStatus.spreadPct.toFixed(1)}%
           </span>
         )}
         {layers.bull_band && data?.analysis.bull_band && data.analysis.bull_band.ema_val > 0 && (

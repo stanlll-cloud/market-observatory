@@ -1649,6 +1649,17 @@ export function App() {
         badge: '图层',
         run: () => setLayers((p) => ({ ...p, compare: !p.compare })),
       },
+      {
+        kind: 'action',
+        id: 'act:six_ma',
+        title: layers.six_ma ? '🟡 切回清爽 20/60 双均线' : '⚡ 切换 6线均线·密集/发散视角',
+        sub: '一键在干净 20/60 与 MA/EMA 20·60·120 密集发散之间互换',
+        badge: '均线',
+        run: () =>
+          setLayers((p) =>
+            p.six_ma ? { ...p, six_ma: false, dual_ma: true } : { ...p, six_ma: true, dual_ma: false }
+          ),
+      },
     ];
 
     const tfs: Extract<CmdKEntry, { kind: 'tf' }>[] = INTERVALS.map((iv) => ({
@@ -1716,7 +1727,7 @@ export function App() {
       });
     }
     return entries.slice(0, 14);
-  }, [cmdKQuery, radarData, displayedSideItems, dualChartMode, layers.vpvr, layers.compare, switchViewMode, favorites, favMeta]);
+  }, [cmdKQuery, radarData, displayedSideItems, dualChartMode, layers.vpvr, layers.compare, layers.six_ma, switchViewMode, favorites, favMeta]);
 
   const runCmdKEntry = useCallback(
     (entry: CmdKEntry) => {
@@ -2489,6 +2500,37 @@ export function App() {
               <span>{lang === 'zh' ? '指标' : 'Indicators'}</span>
               <span className="fx-count">
                 {Object.values(layers).filter(Boolean).length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`btn-six-ma-toggle ${layers.six_ma ? 'active' : ''}`}
+              onClick={() =>
+                setLayers((prev) =>
+                  prev.six_ma
+                    ? { ...prev, six_ma: false, dual_ma: true }
+                    : { ...prev, six_ma: true, dual_ma: false }
+                )
+              }
+              title={
+                lang === 'zh'
+                  ? layers.six_ma
+                    ? '点击切回清爽 20/60 双均线'
+                    : '一键切换 6 线均线 (MA/EMA 20·60·120)，快速查看均线密集与发散'
+                  : layers.six_ma
+                  ? 'Switch back to clean 20/60 Dual MA'
+                  : 'Toggle 6-Line MA/EMA (20/60/120) Convergence & Expansion view'
+              }
+            >
+              <span>
+                {layers.six_ma
+                  ? lang === 'zh'
+                    ? '⚡ 6线·密集发散'
+                    : '⚡ 6-MA Coil/Fan'
+                  : lang === 'zh'
+                  ? '密集/发散'
+                  : 'Coil/Fan'}
               </span>
             </button>
 
