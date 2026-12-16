@@ -2871,3 +2871,235 @@ select:focus {
   color: #D93829;
 }
 
+/* 5-Year Dual-MA Backtest Card */
+.bt-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bt-ico {
+  color: #D95000;
+}
+.bt-ma-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(217, 80, 0, 0.10);
+  border: 1px solid rgba(217, 80, 0, 0.28);
+  color: #B45309;
+  font-family: var(--mono);
+}
+.bt-meta-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #5F5C55;
+  margin-bottom: 7px;
+}
+.bt-warn-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #9A5B00;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin-bottom: 7px;
+}
+.bt-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: #EFE7D6;
+  border: 1px solid #DFD5C0;
+  border-radius: 8px;
+  padding: 2px;
+  margin-bottom: 8px;
+}
+.bt-mode-btn {
+  border: none;
+  background: transparent;
+  color: #5F5C55;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.bt-mode-btn.active {
+  background: #FCF9F2;
+  color: #141413;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.08);
+}
+.bt-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #F8F3E7;
+  border: 1px solid #E5DEC9;
+  margin-bottom: 6px;
+}
+.bt-ret-num {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.bt-ret-num.bull,
+.bt-hero b.bull,
+.bt-excess-pill.bull,
+.bt-cur-sig b.bull,
+.bt-tr .bull {
+  color: #D93829;
+}
+.bt-ret-num.bear,
+.bt-hero b.bear,
+.bt-excess-pill.bear,
+.bt-dd-strip b.bear,
+.bt-cur-sig b.bear,
+.bt-tr .bear {
+  color: #0E8F5B;
+}
+.bt-ret-sub {
+  font-size: 10.5px;
+  color: #5F5C55;
+  margin-top: 2px;
+}
+.bt-hero-right {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bt-bh-row {
+  font-size: 11px;
+  color: #5F5C55;
+}
+.bt-excess-pill {
+  font-size: 11px;
+  font-weight: 700;
+}
+.bt-dd-strip {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #5F5C55;
+  padding: 0 2px;
+  margin-bottom: 6px;
+}
+.bt-dd-strip b {
+  color: #141413;
+  font-family: var(--mono);
+}
+.bt-svg-wrap {
+  background: #FCF9F2;
+  border: 1px solid #E5DEC9;
+  border-radius: 8px;
+  padding: 5px 6px 4px;
+  margin-bottom: 7px;
+}
+.bt-svg-legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 600;
+  margin-bottom: 2px;
+  font-family: var(--mono);
+}
+.bt-leg-strat {
+  color: #D95000;
+}
+.bt-leg-bh {
+  color: #6B665D;
+}
+.bt-svg {
+  width: 100%;
+  height: 62px;
+  display: block;
+}
+.bt-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.bt-kpi-box {
+  background: #F8F3E7;
+  border: 1px solid #E5DEC9;
+  border-radius: 7px;
+  padding: 5px 4px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.bt-kpi-box span {
+  font-size: 9.5px;
+  color: #5F5C55;
+}
+.bt-kpi-box b {
+  font-size: 12px;
+  font-weight: 700;
+  color: #141413;
+  font-family: var(--mono);
+}
+.bt-foot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.bt-cur-sig {
+  font-size: 11px;
+  color: #5F5C55;
+}
+.bt-trades-table {
+  margin-top: 8px;
+  border: 1px solid #E5DEC9;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #F8F3E7;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.bt-tr {
+  display: grid;
+  grid-template-columns: 1.3fr 0.45fr 1.15fr 0.7fr;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  font-size: 10px;
+  border-top: 1px solid #EDE5D4;
+  font-family: var(--mono);
+}
+.bt-tr.head {
+  border-top: none;
+  background: #EFE7D6;
+  color: #5F5C55;
+  font-weight: 700;
+  font-family: inherit;
+}
+.bt-td-period,
+.bt-td-px {
+  color: #141413;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bt-open-tag {
+  font-style: normal;
+  font-size: 9px;
+  padding: 0 3px;
+  margin-left: 2px;
+  border-radius: 3px;
+  background: rgba(217, 80, 0, 0.14);
+  color: #D95000;
+}
+

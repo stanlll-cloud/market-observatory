@@ -2134,6 +2134,225 @@ def compute_direction_scorecard(
     }
 
 
+def compute_ma_backtest(
+    candles: List[Dict[str, Any]],
+    ma_type: str = "ema",
+    ma_fast: int = 20,
+    ma_slow: int = 60,
+    interval: str = "1w",
+    market: str = "us",
+    target_years: int = 5,
+) -> Optional[Dict[str, Any]]:
+    """
+    严格无未来函数双均线策略回测（第 i-1 根收盘确认快慢线交叉，第 i 根开盘价成交，含双边手续费）。
+    支持日线 / 周线（默认近 5 年窗口），输出「现货多/空仓」与「1x 多空双做」双模式对比买入持有。
+    """
+    iv = (interval or "1h").lower().strip()
+    if iv not in ("1w", "1d"):
+        return None
+
+    n = len(candles)
+    if n < max(ma_slow + 5, 25):
+        return None
+
+    closes = [float(c["close"]) for c in candles]
+    ma_fn = _sma if (ma_type or "ema").lower() == "sma" else _ema
+    fast_vals = ma_fn(closes, max(2, ma_fast))
+    slow_vals = ma_fn(closes, max(3, ma_slow))
+
+    last_ts = int(candles[-1]["time"])
+    cutoff_ts = last_ts - int(target_years * 365.25 * 86400)
+    min_warmup = max(2, min(ma_slow, n // 4))
+    eval_start = min_warmup
+    for idx in range(min_warmup, n - 4):
+        if int(candles[idx]["time"]) >= cutoff_ts:
+            eval_start = idx
+            break
+    eval_start = min(eval_start, n - 5)
+    if eval_start < 1:
+        return None
+
+    start_ts = int(candles[eval_start]["time"])
+    years_covered = max(0.05, (last_ts - start_ts) / (365.25 * 86400))
+    fee_rate = 0.0010 if market == "crypto" else 0.0005
+
+    bh_start_px = float(candles[eval_start]["open"] or candles[eval_start]["close"])
+    if bh_start_px <= 0:
+        return None
+    bh_curve: List[float] = []
+    bh_peak = 1.0
+    bh_max_dd = 0.0
+    for i in range(eval_start, n):
+        c_px = float(candles[i]["close"])
+        bh_eq = max(0.02, c_px / bh_start_px)
+        bh_curve.append(bh_eq)
+        if bh_eq > bh_peak:
+            bh_peak = bh_eq
+        dd = (bh_eq / bh_peak - 1.0) * 100.0
+        if dd < bh_max_dd:
+            bh_max_dd = dd
+
+    bh_final = bh_curve[-1] if bh_curve else 1.0
+    bh_ret_pct = (bh_final - 1.0) * 100.0
+    bh_cagr_pct = (
+        ((bh_final ** (1.0 / years_covered)) - 1.0) * 100.0
+        if bh_final > 0 and years_covered >= 0.25
+        else bh_ret_pct
+    )
+
+    def _simulate(mode: str) -> Dict[str, Any]:
+        cash_eq = 1.0
+        pos = 0
+        entry_px = 0.0
+        entry_idx = eval_start
+        entry_time = start_ts
+        pos_base_eq = 1.0
+        prev_cash_eq = 1.0
+        peak_eq = 1.0
+        max_dd = 0.0
+        bars_in_pos = 0
+        strat_curve: List[float] = []
+        trades: List[Dict[str, Any]] = []
+
+        for i in range(eval_start, n):
+            open_px = float(candles[i]["open"] or candles[i]["close"])
+            if open_px <= 0:
+                open_px = float(candles[i]["close"])
+            sig_bull = fast_vals[i - 1] > slow_vals[i - 1]
+            sig = 1 if sig_bull else (-1 if mode == "long_short" else 0)
+
+            if sig != pos:
+                if pos != 0 and entry_px > 0:
+                    raw_ret = (
+                        (open_px - entry_px) / entry_px
+                        if pos == 1
+                        else (entry_px - open_px) / entry_px
+                    )
+                    pos_factor = max(0.02, 1.0 + raw_ret)
+                    cash_eq = max(0.02, pos_base_eq * pos_factor * (1.0 - fee_rate))
+                    trade_ret_pct = (cash_eq / max(prev_cash_eq, 1e-9) - 1.0) * 100.0
+                    trades.append({
+                        "side": "long" if pos == 1 else "short",
+                        "entry_time": int(entry_time),
+                        "entry_price": round(entry_px, 4),
+                        "exit_time": int(candles[i]["time"]),
+                        "exit_price": round(open_px, 4),
+                        "ret_pct": round(trade_ret_pct, 2),
+                        "bars_held": max(1, i - entry_idx),
+                        "is_open": False,
+                    })
+                    pos = 0
+                if sig != 0 and open_px > 0:
+                    prev_cash_eq = cash_eq
+                    pos_base_eq = cash_eq * (1.0 - fee_rate)
+                    pos = sig
+                    entry_px = open_px
+                    entry_idx = i
+                    entry_time = int(candles[i]["time"])
+
+            c_px = float(candles[i]["close"])
+            if pos == 1 and entry_px > 0:
+                mtm = max(0.02, pos_base_eq * (c_px / entry_px))
+                bars_in_pos += 1
+            elif pos == -1 and entry_px > 0:
+                mtm = max(0.02, pos_base_eq * max(0.02, 1.0 + (entry_px - c_px) / entry_px))
+                bars_in_pos += 1
+            else:
+                mtm = cash_eq
+
+            strat_curve.append(mtm)
+            if mtm > peak_eq:
+                peak_eq = mtm
+            dd = (mtm / peak_eq - 1.0) * 100.0
+            if dd < max_dd:
+                max_dd = dd
+
+        closed_trades = len(trades)
+        if pos != 0 and entry_px > 0:
+            last_px = float(candles[-1]["close"])
+            last_mtm = strat_curve[-1] if strat_curve else cash_eq
+            open_ret_pct = (last_mtm / max(prev_cash_eq, 1e-9) - 1.0) * 100.0
+            trades.append({
+                "side": "long" if pos == 1 else "short",
+                "entry_time": int(entry_time),
+                "entry_price": round(entry_px, 4),
+                "exit_time": last_ts,
+                "exit_price": round(last_px, 4),
+                "ret_pct": round(open_ret_pct, 2),
+                "bars_held": max(1, (n - 1) - entry_idx),
+                "is_open": True,
+            })
+
+        final_eq = strat_curve[-1] if strat_curve else 1.0
+        total_ret_pct = (final_eq - 1.0) * 100.0
+        cagr_pct = (
+            ((final_eq ** (1.0 / years_covered)) - 1.0) * 100.0
+            if final_eq > 0 and years_covered >= 0.25
+            else total_ret_pct
+        )
+
+        wins = [t["ret_pct"] for t in trades if t["ret_pct"] > 0]
+        losses = [abs(t["ret_pct"]) for t in trades if t["ret_pct"] < 0]
+        win_rate = (len(wins) / len(trades) * 100.0) if trades else 0.0
+        sum_wins = sum(wins)
+        sum_losses = sum(losses)
+        if sum_losses > 1e-9:
+            pf = min(99.0, sum_wins / sum_losses)
+        else:
+            pf = 99.0 if sum_wins > 0 else 0.0
+
+        total_bars = len(strat_curve)
+        exposure_pct = (bars_in_pos / total_bars * 100.0) if total_bars else 0.0
+
+        # Downsample equity curve to <= 52 points (preserving start & end)
+        m_len = len(strat_curve)
+        if m_len <= 52:
+            sample_idxs = list(range(m_len))
+        else:
+            step = (m_len - 1) / 50.0
+            sample_idxs = sorted({min(m_len - 1, int(round(k * step))) for k in range(51)} | {0, m_len - 1})
+
+        curve_pts = [
+            {
+                "time": int(candles[eval_start + idx]["time"]),
+                "strat": round(strat_curve[idx], 4),
+                "bh": round(bh_curve[idx], 4),
+            }
+            for idx in sample_idxs
+        ]
+
+        return {
+            "total_return_pct": round(total_ret_pct, 2),
+            "cagr_pct": round(cagr_pct, 2),
+            "max_drawdown_pct": round(max_dd, 2),
+            "win_rate_pct": round(win_rate, 1),
+            "profit_factor": round(pf, 2),
+            "trade_count": len(trades),
+            "closed_trades": closed_trades,
+            "exposure_pct": round(exposure_pct, 1),
+            "equity_curve": curve_pts,
+            "trades": trades[-30:],
+        }
+
+    return {
+        "interval": iv,
+        "ma_label": f"{(ma_type or 'ema').upper()}{ma_fast}/{ma_slow}",
+        "start_time": start_ts,
+        "end_time": last_ts,
+        "bars_tested": n - eval_start,
+        "years_covered": round(years_covered, 2),
+        "target_years": target_years,
+        "insufficient_5y": years_covered < 4.5,
+        "fee_bps": int(round(fee_rate * 10000)),
+        "bh_return_pct": round(bh_ret_pct, 2),
+        "bh_cagr_pct": round(bh_cagr_pct, 2),
+        "bh_max_drawdown_pct": round(bh_max_dd, 2),
+        "current_signal": "long" if fast_vals[-1] > slow_vals[-1] else "cash",
+        "long_only": _simulate("long_only"),
+        "long_short": _simulate("long_short"),
+    }
+
+
 def analyze_structure(
     candles: List[Dict[str, Any]],
     ma_type: str = "ema",
@@ -2180,6 +2399,7 @@ def analyze_structure(
             "timeframe_profile": get_timeframe_profile(interval),
             "similar_samples": {"count": 0, "up_pct": 33, "flat_pct": 34, "down_pct": 33, "horizon": 12},
             "direction_scorecard": None,
+            "ma_backtest": None,
         }
 
     macd = compute_macd(candles)
@@ -2248,6 +2468,15 @@ def analyze_structure(
         horizon=12,
         precomputed_macd=macd,
     )
+    ma_backtest = compute_ma_backtest(
+        candles,
+        ma_type=ma_type,
+        ma_fast=ma_fast,
+        ma_slow=ma_slow,
+        interval=interval,
+        market=market,
+        target_years=5,
+    )
 
     return {
         "fractals": [{"index": f["index"], "time": f["time"], "price": round(f["price"], 4), "type": f["type"]} for f in fractals],
@@ -2288,4 +2517,5 @@ def analyze_structure(
         "timeframe_profile": get_timeframe_profile(interval),
         "similar_samples": similar,
         "direction_scorecard": direction_scorecard,
+        "ma_backtest": ma_backtest,
     }

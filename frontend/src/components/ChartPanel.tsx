@@ -159,7 +159,11 @@ const getRangePresets = (iv: string): RangePreset[] => {
   ];
 };
 
-const getDefaultVisibleBars = (iv: string): number => (iv === '1d' || iv === '1w' ? 160 : 120);
+const getDefaultVisibleBars = (iv: string): number => {
+  if (iv === '1w') return 260;
+  if (iv === '1d') return 160;
+  return 120;
+};
 
 const ChartPanelInner: React.FC<ChartPanelProps> = ({
   data,
@@ -549,7 +553,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     // Save current zoom & scroll range before rebuilding series on same chart
     const savedRange = isSameChart ? mainChart.timeScale().getVisibleLogicalRange() : null;
     if (!isSameChart) {
-      setActiveRangeKey('');
+      setActiveRangeKey(interval === '1w' && data.candles.length >= 250 ? '5y' : '');
     }
 
     prevChartKeyRef.current = chartKey;
@@ -1888,7 +1892,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   const handleResetView = () => {
     const mainChart = mainChartRef.current;
     if (!mainChart || !data?.candles.length) return;
-    setActiveRangeKey('');
+    setActiveRangeKey(interval === '1w' && data.candles.length >= 250 ? '5y' : '');
     mainChart.priceScale('right').applyOptions({ autoScale: true });
     const defBars = getDefaultVisibleBars(interval);
     if (data.candles.length > defBars) {

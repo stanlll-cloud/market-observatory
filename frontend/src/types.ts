@@ -362,6 +362,54 @@ export interface LiquidationResponse {
   updated_ts?: number;
 }
 
+export interface MaBacktestTrade {
+  side: 'long' | 'short';
+  entry_time: number;
+  entry_price: number;
+  exit_time: number;
+  exit_price: number;
+  ret_pct: number;
+  bars_held: number;
+  is_open: boolean;
+}
+
+export interface MaBacktestCurvePoint {
+  time: number;
+  strat: number;
+  bh: number;
+}
+
+export interface MaBacktestModeResult {
+  total_return_pct: number;
+  cagr_pct: number;
+  max_drawdown_pct: number;
+  win_rate_pct: number;
+  profit_factor: number;
+  trade_count: number;
+  closed_trades: number;
+  exposure_pct: number;
+  equity_curve: MaBacktestCurvePoint[];
+  trades: MaBacktestTrade[];
+}
+
+export interface MaBacktestResult {
+  interval: string;
+  ma_label: string;
+  start_time: number;
+  end_time: number;
+  bars_tested: number;
+  years_covered: number;
+  target_years: number;
+  insufficient_5y: boolean;
+  fee_bps: number;
+  bh_return_pct: number;
+  bh_cagr_pct: number;
+  bh_max_drawdown_pct: number;
+  current_signal: 'long' | 'cash';
+  long_only: MaBacktestModeResult;
+  long_short: MaBacktestModeResult;
+}
+
 export interface AnalysisData {
   fractals: Fractal[];
   strokes: Stroke[];
@@ -380,6 +428,7 @@ export interface AnalysisData {
   htf_lock?: HtfLock | null;
   earnings_warning?: EarningsWarning | null;
   direction_scorecard?: DirectionScorecard | null;
+  ma_backtest?: MaBacktestResult | null;
   bias: {
     bull_pct: number;
     bear_pct: number;

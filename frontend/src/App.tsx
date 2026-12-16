@@ -19,6 +19,7 @@ import { EtfPlanPage } from './components/EtfPlanPage';
 import { CalculatorPage } from './components/CalculatorPage';
 import { LiquidationCard } from './components/LiquidationCard';
 import { DirectionScorecardCard } from './components/DirectionScorecardCard';
+import { MaBacktestCard } from './components/MaBacktestCard';
 import { PineExportModal } from './components/PineExportModal';
 import type { PineExportParams } from './utils/pineExport';
 import type {
@@ -3823,6 +3824,16 @@ export function App() {
             </div>
           )}
 
+          {interval === '1w' && (
+            <MaBacktestCard
+              backtest={data?.analysis.ma_backtest}
+              interval={interval}
+              market={market}
+              symbol={symbol}
+              lang={lang}
+            />
+          )}
+
           {/* Card 0.3: 宏观牛熊四步曲 · 日线 SMA 20/60/120 扣抵系统 */}
           {macroData?.cycle?.ready && (
             <div className={`panel-card cycle-card ${macroData.cycle.permission_state}`}>
@@ -4026,6 +4037,14 @@ export function App() {
               })}
             </div>
           </div>
+
+          <MaBacktestCard
+            backtest={data?.analysis.ma_backtest}
+            interval={interval}
+            market={market}
+            symbol={symbol}
+            lang={lang}
+          />
 
           <DirectionScorecardCard
             scorecard={data?.analysis.direction_scorecard}
