@@ -203,7 +203,7 @@ async def fetch_binance_klines(symbol: str, interval: str,
             if radar_hit is not None:
                 return radar_hit[-limit:]
 
-    fetch_lim = min(max(limit, 500), 1000)
+    fetch_lim = 1000
     params = {"symbol": symbol, "interval": interval, "limit": str(fetch_lim)}
     last_err: Optional[Exception] = None
     for idx in _binance_url_order():
