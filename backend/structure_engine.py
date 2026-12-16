@@ -2142,7 +2142,7 @@ def compute_ma_backtest(
     interval: str = "1w",
     market: str = "us",
     target_years: int = 5,
-) -> Optional[Dict[str, Any]]:
+) -> Dict[str, Any] | None:
     """
     严格无未来函数双均线策略回测（第 i-1 根收盘确认快慢线交叉，第 i 根开盘价成交，含双边手续费）。
     支持日线 / 周线（默认近 5 年窗口），输出「现货多/空仓」与「1x 多空双做」双模式对比买入持有。
