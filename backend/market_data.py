@@ -11,7 +11,7 @@ import socket
 import sys
 import time
 import urllib.parse
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Set
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -172,7 +172,25 @@ BINANCE_TICKER_URLS = [
     "https://api2.binance.com/api/v3/ticker/24hr",
 ]
 
+BINANCE_FAPI_KLINES_URL = "https://fapi.binance.com/fapi/v1/klines"
+BINANCE_FAPI_TICKER_URL = "https://fapi.binance.com/fapi/v1/ticker/24hr"
+
 _best_binance_idx = 0
+_binance_futures_only: Set[str] = set()
+
+
+def _parse_binance_klines(raw: Any) -> List[Dict]:
+    return [
+        {
+            "time": int(k[0] // 1000),
+            "open": float(k[1]),
+            "high": float(k[2]),
+            "low": float(k[3]),
+            "close": float(k[4]),
+            "volume": float(k[5]),
+        }
+        for k in raw
+    ]
 
 
 def _binance_url_order() -> List[int]:
@@ -192,7 +210,8 @@ async def fetch_binance_klines(symbol: str, interval: str,
                                limit: int = 300,
                                force: bool = False) -> List[Dict]:
     global _best_binance_idx
-    ckey = f"bk:{symbol}:{interval}"
+    sym = symbol.upper()
+    ckey = f"bk:{sym}:{interval}"
     ttl = INTERVAL_TTL_MAP.get(interval, 15)
     if not force:
         hit = cache.get(ckey, ttl_override=ttl)
@@ -204,70 +223,95 @@ async def fetch_binance_klines(symbol: str, interval: str,
                 return radar_hit[-limit:]
 
     fetch_lim = 1000
-    params = {"symbol": symbol, "interval": interval, "limit": str(fetch_lim)}
+    params = {"symbol": sym, "interval": interval, "limit": str(fetch_lim)}
     last_err: Optional[Exception] = None
-    for idx in _binance_url_order():
-        base = BINANCE_KLINES_URLS[idx]
-        try:
-            raw = await _http_get_json(base, params=params)
-            klines = [
-                {
-                    "time": int(k[0] // 1000),
-                    "open": float(k[1]),
-                    "high": float(k[2]),
-                    "low": float(k[3]),
-                    "close": float(k[4]),
-                    "volume": float(k[5]),
-                }
-                for k in raw
-            ]
-            _best_binance_idx = idx
-            cache.set(ckey, klines)
-            return klines[-limit:]
-        except Exception as exc:
-            last_err = exc
-            continue
+    if sym not in _binance_futures_only:
+        for idx in _binance_url_order():
+            base = BINANCE_KLINES_URLS[idx]
+            try:
+                raw = await _http_get_json(base, params=params)
+                klines = _parse_binance_klines(raw)
+                _best_binance_idx = idx
+                cache.set(ckey, klines)
+                return klines[-limit:]
+            except httpx.HTTPStatusError as exc:
+                last_err = exc
+                if exc.response.status_code == 400:
+                    break
+            except Exception as exc:
+                last_err = exc
+                continue
+
+    try:
+        raw = await _http_get_json(BINANCE_FAPI_KLINES_URL, params=params)
+        klines = _parse_binance_klines(raw)
+        _binance_futures_only.add(sym)
+        cache.set(ckey, klines)
+        return klines[-limit:]
+    except Exception as exc:
+        last_err = exc
 
     stale = cache.get_stale(ckey)
     if stale is not None:
         return stale[-limit:]
     raise RuntimeError(
-        f"All Binance klines endpoints failed for {symbol}: {repr(last_err)}")
+        f"All Binance klines endpoints failed for {sym}: {repr(last_err)}")
 
 
 async def fetch_binance_24hr(symbol: str, force: bool = False) -> Dict:
     global _best_binance_idx
-    ckey = f"bt:{symbol}"
+    sym = symbol.upper()
+    ckey = f"bt:{sym}"
     if not force:
         hit = cache.get(ckey, ttl_override=6)
         if hit is not None:
             return hit
 
-    params = {"symbol": symbol}
+    params = {"symbol": sym}
     last_err: Optional[Exception] = None
-    for idx in _binance_url_order():
-        base = BINANCE_TICKER_URLS[idx]
-        try:
-            d = await _http_get_json(base, params=params)
-            ticker = {
-                "symbol": symbol,
-                "price": float(d["lastPrice"]),
-                "price_change": float(d["priceChange"]),
-                "price_change_percent": float(d["priceChangePercent"]),
-                "source": "binance",
-            }
-            _best_binance_idx = idx
-            cache.set(ckey, ticker)
-            return ticker
-        except Exception as exc:
-            last_err = exc
-            continue
+    if sym not in _binance_futures_only:
+        for idx in _binance_url_order():
+            base = BINANCE_TICKER_URLS[idx]
+            try:
+                d = await _http_get_json(base, params=params)
+                ticker = {
+                    "symbol": sym,
+                    "price": float(d["lastPrice"]),
+                    "price_change": float(d["priceChange"]),
+                    "price_change_percent": float(d["priceChangePercent"]),
+                    "source": "binance",
+                }
+                _best_binance_idx = idx
+                cache.set(ckey, ticker)
+                return ticker
+            except httpx.HTTPStatusError as exc:
+                last_err = exc
+                if exc.response.status_code == 400:
+                    break
+            except Exception as exc:
+                last_err = exc
+                continue
+
+    try:
+        d = await _http_get_json(BINANCE_FAPI_TICKER_URL, params=params)
+        ticker = {
+            "symbol": sym,
+            "price": float(d["lastPrice"]),
+            "price_change": float(d["priceChange"]),
+            "price_change_percent": float(d["priceChangePercent"]),
+            "source": "binance_futures",
+        }
+        _binance_futures_only.add(sym)
+        cache.set(ckey, ticker)
+        return ticker
+    except Exception as exc:
+        last_err = exc
 
     stale = cache.get_stale(ckey)
     if stale is not None:
         return stale
     raise RuntimeError(
-        f"All Binance ticker endpoints failed for {symbol}: {repr(last_err)}")
+        f"All Binance ticker endpoints failed for {sym}: {repr(last_err)}")
 
 
 # ──────────────────────────────────────────────
@@ -645,22 +689,37 @@ async def fetch_live_tick(market: str, symbol: str, interval: str = "1h") -> Dic
     global _best_binance_idx
     try:
         if market == "crypto":
+            sym = symbol.upper()
             raw_k = None
             raw_t = None
             last_exc: Optional[Exception] = None
-            for idx in _binance_url_order():
-                k_url = BINANCE_KLINES_URLS[idx]
-                t_url = BINANCE_TICKER_URLS[idx]
+            if sym not in _binance_futures_only:
+                for idx in _binance_url_order():
+                    k_url = BINANCE_KLINES_URLS[idx]
+                    t_url = BINANCE_TICKER_URLS[idx]
+                    try:
+                        raw_k, raw_t = await asyncio.gather(
+                            _http_get_json(k_url, params={"symbol": sym, "interval": interval, "limit": "2"}),
+                            _http_get_json(t_url, params={"symbol": sym}),
+                        )
+                        _best_binance_idx = idx
+                        break
+                    except httpx.HTTPStatusError as exc:
+                        last_exc = exc
+                        if exc.response.status_code == 400:
+                            break
+                    except Exception as exc:
+                        last_exc = exc
+                        continue
+            if raw_k is None or raw_t is None:
                 try:
                     raw_k, raw_t = await asyncio.gather(
-                        _http_get_json(k_url, params={"symbol": symbol, "interval": interval, "limit": "2"}),
-                        _http_get_json(t_url, params={"symbol": symbol}),
+                        _http_get_json(BINANCE_FAPI_KLINES_URL, params={"symbol": sym, "interval": interval, "limit": "2"}),
+                        _http_get_json(BINANCE_FAPI_TICKER_URL, params={"symbol": sym}),
                     )
-                    _best_binance_idx = idx
-                    break
+                    _binance_futures_only.add(sym)
                 except Exception as exc:
                     last_exc = exc
-                    continue
             if raw_k is None or raw_t is None:
                 raise RuntimeError(str(last_exc or "All Binance tick endpoints failed"))
             last_k = raw_k[-1]
@@ -898,4 +957,18 @@ def get_symbol_info(symbol: str) -> Dict[str, str]:
                 "sector": x["sector"],
                 "sector_en": x["sector_en"],
             }
-    return {}
+    extra = {
+        "XAUUSDT": {
+            "name": "币安黄金合约 Gold Perp",
+            "exchange": "Binance Futures",
+            "sector": "贵金属合约",
+            "sector_en": "Precious Metals Perp",
+        },
+        "XAUTUSDT": {
+            "name": "泰达黄金 Tether Gold",
+            "exchange": "Binance",
+            "sector": "贵金属代币",
+            "sector_en": "Gold Token",
+        },
+    }
+    return extra.get(symbol.upper(), {})
