@@ -63,6 +63,13 @@ const fmtPrice = (v: number) => {
   return v.toFixed(4);
 };
 
+const getHistoryLimit = (iv: string): number => {
+  if (iv === '1d') return 1300;
+  if (iv === '1w') return 600;
+  if (iv === '4h' || iv === '1h') return 1000;
+  return 600;
+};
+
 export function App() {
   const [lang, setLang] = useState<LangType>('zh');
   const [market, setMarket] = useState<MarketType>('crypto');
@@ -933,8 +940,9 @@ export function App() {
         setErrorMsg('');
       }
       try {
+        const histLim = getHistoryLimit(iv);
         const res = await fetch(
-          `/api/analyze?market=${m}&symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=300&replay_index=${rIdx}&ma_type=${ma.type}&ma_fast=${ma.fast}&ma_slow=${ma.slow}${force ? '&force=1' : ''}`,
+          `/api/analyze?market=${m}&symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=${histLim}&replay_index=${rIdx}&ma_type=${ma.type}&ma_fast=${ma.fast}&ma_slow=${ma.slow}${force ? '&force=1' : ''}`,
           ctrl ? { signal: ctrl.signal } : undefined
         );
         const json: AnalyzeResponse = await res.json();
@@ -1105,7 +1113,7 @@ export function App() {
     const ctrl = new AbortController();
     setSecondaryLoading(true);
     fetch(
-      `/api/analyze?market=${market}&symbol=${encodeURIComponent(symbol)}&interval=${secondaryInterval}&limit=300&replay_index=-1&ma_type=${maConfig.type}&ma_fast=${maConfig.fast}&ma_slow=${maConfig.slow}`,
+      `/api/analyze?market=${market}&symbol=${encodeURIComponent(symbol)}&interval=${secondaryInterval}&limit=${getHistoryLimit(secondaryInterval)}&replay_index=-1&ma_type=${maConfig.type}&ma_fast=${maConfig.fast}&ma_slow=${maConfig.slow}`,
       { signal: ctrl.signal }
     )
       .then((r) => r.json())
@@ -1160,7 +1168,7 @@ export function App() {
     }
     const ctrl = new AbortController();
     fetch(
-      `/api/analyze?market=${compareTarget.mkt}&symbol=${encodeURIComponent(compareTarget.sym)}&interval=${interval}&limit=300&replay_index=-1`,
+      `/api/analyze?market=${compareTarget.mkt}&symbol=${encodeURIComponent(compareTarget.sym)}&interval=${interval}&limit=${getHistoryLimit(interval)}&replay_index=-1`,
       { signal: ctrl.signal }
     )
       .then((r) => r.json())

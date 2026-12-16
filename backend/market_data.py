@@ -145,13 +145,13 @@ cache = MarketDataCache(ttl=20)
 
 
 def prime_daily_cache(market: str, symbol: str, klines: List[Dict]) -> None:
-    """由后台雷达扫描预热日线缓存，供看盘台与大势锁 0ms 共享。"""
+    """由后台雷达扫描预热日线缓存，隔离存入 radar:* 前缀，避免截断主看盘台的长历史缓存。"""
     if not klines:
         return
     if market in ("us", "commodity"):
-        cache.set(f"yh:{symbol}:1d", klines)
+        cache.set(f"radar:yh:{symbol}:1d", klines)
     elif market == "crypto":
-        cache.set(f"bk:{symbol}:1d", klines)
+        cache.set(f"radar:bk:{symbol}:1d", klines)
 
 
 # ──────────────────────────────────────────────
@@ -198,8 +198,12 @@ async def fetch_binance_klines(symbol: str, interval: str,
         hit = cache.get(ckey, ttl_override=ttl)
         if hit is not None:
             return hit[-limit:]
+        if interval == "1d" and limit <= 250:
+            radar_hit = cache.get(f"radar:{ckey}", ttl_override=ttl)
+            if radar_hit is not None:
+                return radar_hit[-limit:]
 
-    fetch_lim = min(max(limit, 300), 800)
+    fetch_lim = min(max(limit, 500), 1000)
     params = {"symbol": symbol, "interval": interval, "limit": str(fetch_lim)}
     last_err: Optional[Exception] = None
     for idx in _binance_url_order():
@@ -281,10 +285,10 @@ YAHOO_INTERVAL_MAP = {
     "5m": ("5m", "30d"),
     "15m": ("15m", "60d"),
     "30m": ("30m", "60d"),
-    "1h": ("60m", "3mo"),
-    "4h": ("60m", "3mo"),
-    "1d": ("1d", "2y"),
-    "1w": ("1wk", "3y"),
+    "1h": ("60m", "1y"),
+    "4h": ("60m", "1y"),
+    "1d": ("1d", "5y"),
+    "1w": ("1wk", "10y"),
 }
 
 
@@ -444,6 +448,10 @@ async def fetch_yahoo_klines(symbol: str, interval: str = "1d",
         hit = cache.get(ckey, ttl_override=ttl)
         if hit is not None:
             return hit[-limit:]
+        if interval == "1d" and limit <= 250:
+            radar_hit = cache.get(f"radar:{ckey}", ttl_override=ttl)
+            if radar_hit is not None:
+                return radar_hit[-limit:]
 
     yinterval, yrange = YAHOO_INTERVAL_MAP.get(interval, ("1d", "1y"))
     enc = urllib.parse.quote(symbol)

@@ -119,6 +119,48 @@ const fmtPrice = (v: number) => {
   return v.toFixed(4);
 };
 
+interface RangePreset {
+  key: string;
+  labelZh: string;
+  labelEn: string;
+  days: number | 'ALL';
+}
+
+const getRangePresets = (iv: string): RangePreset[] => {
+  if (iv === '1w') {
+    return [
+      { key: '1y', labelZh: '1Y', labelEn: '1Y', days: 365 },
+      { key: '3y', labelZh: '3Y', labelEn: '3Y', days: 1095 },
+      { key: '5y', labelZh: '5Y', labelEn: '5Y', days: 1825 },
+      { key: 'all', labelZh: '全部', labelEn: 'All', days: 'ALL' },
+    ];
+  }
+  if (iv === '1d') {
+    return [
+      { key: '6m', labelZh: '6M', labelEn: '6M', days: 180 },
+      { key: '1y', labelZh: '1Y', labelEn: '1Y', days: 365 },
+      { key: '3y', labelZh: '3Y', labelEn: '3Y', days: 1095 },
+      { key: 'all', labelZh: '全部', labelEn: 'All', days: 'ALL' },
+    ];
+  }
+  if (iv === '4h' || iv === '1h') {
+    return [
+      { key: '1m', labelZh: '1M', labelEn: '1M', days: 30 },
+      { key: '3m', labelZh: '3M', labelEn: '3M', days: 90 },
+      { key: '6m', labelZh: '6M', labelEn: '6M', days: 180 },
+      { key: 'all', labelZh: '全部', labelEn: 'All', days: 'ALL' },
+    ];
+  }
+  return [
+    { key: '3d', labelZh: '3D', labelEn: '3D', days: 3 },
+    { key: '1w', labelZh: '1W', labelEn: '1W', days: 7 },
+    { key: '1m', labelZh: '1M', labelEn: '1M', days: 30 },
+    { key: 'all', labelZh: '全部', labelEn: 'All', days: 'ALL' },
+  ];
+};
+
+const getDefaultVisibleBars = (iv: string): number => (iv === '1d' || iv === '1w' ? 160 : 120);
+
 const ChartPanelInner: React.FC<ChartPanelProps> = ({
   data,
   interval,
@@ -177,6 +219,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
 
   const shiftDownRef = useRef<boolean>(false);
   const [shiftHeld, setShiftHeld] = useState<boolean>(false);
+  const [activeRangeKey, setActiveRangeKey] = useState<string>('');
   const [vpvrNoteCollapsed, setVpvrNoteCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('obs_vpvr_note_collapsed') !== '0';
@@ -505,6 +548,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
 
     // Save current zoom & scroll range before rebuilding series on same chart
     const savedRange = isSameChart ? mainChart.timeScale().getVisibleLogicalRange() : null;
+    if (!isSameChart) {
+      setActiveRangeKey('');
+    }
 
     prevChartKeyRef.current = chartKey;
     prevStructSigRef.current = structSig;
@@ -1119,9 +1165,10 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       mainChart.timeScale().setVisibleLogicalRange(savedRange);
     } else {
       mainChart.priceScale('right').applyOptions({ autoScale: true });
-      if (data.candles.length > 120) {
+      const defBars = getDefaultVisibleBars(interval);
+      if (data.candles.length > defBars) {
         mainChart.timeScale().setVisibleLogicalRange({
-          from: data.candles.length - 120,
+          from: data.candles.length - defBars,
           to: data.candles.length + 10,
         });
       } else {
@@ -1841,15 +1888,42 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   const handleResetView = () => {
     const mainChart = mainChartRef.current;
     if (!mainChart || !data?.candles.length) return;
+    setActiveRangeKey('');
     mainChart.priceScale('right').applyOptions({ autoScale: true });
-    if (data.candles.length > 120) {
+    const defBars = getDefaultVisibleBars(interval);
+    if (data.candles.length > defBars) {
       mainChart.timeScale().setVisibleLogicalRange({
-        from: data.candles.length - 120,
+        from: data.candles.length - defBars,
         to: data.candles.length + 10,
       });
     } else {
       mainChart.timeScale().fitContent();
     }
+  };
+
+  const rangePresets = useMemo(() => getRangePresets(interval), [interval]);
+
+  const handleSelectRange = (days: number | 'ALL', key: string) => {
+    const mainChart = mainChartRef.current;
+    const candles = data?.candles;
+    if (!mainChart || !candles?.length) return;
+    setActiveRangeKey(key);
+    mainChart.priceScale('right').applyOptions({ autoScale: true });
+    if (days === 'ALL') {
+      mainChart.timeScale().setVisibleLogicalRange({
+        from: 0,
+        to: candles.length + 10,
+      });
+      return;
+    }
+    const lastTs = candles[candles.length - 1].time;
+    const cutoff = lastTs - days * 86400;
+    let idx = candles.findIndex((c) => c.time >= cutoff);
+    if (idx < 0) idx = 0;
+    mainChart.timeScale().setVisibleLogicalRange({
+      from: Math.max(0, idx - 2),
+      to: candles.length + 10,
+    });
   };
 
   const activePlan: TradePlan | undefined =
@@ -1948,6 +2022,18 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           isUs={data?.meta.market === 'us'}
           lang={lang}
         />
+        <div className="range-quick-group" role="group" aria-label={lang === 'zh' ? '视野范围' : 'Time Range'}>
+          {rangePresets.map((p) => (
+            <button
+              key={p.key}
+              className={`range-quick-btn ${activeRangeKey === p.key ? 'active' : ''}`}
+              onClick={() => handleSelectRange(p.days, p.key)}
+              title={lang === 'zh' ? `切换显示最近 ${p.labelZh}` : `Show ${p.labelEn}`}
+            >
+              {lang === 'zh' ? p.labelZh : p.labelEn}
+            </button>
+          ))}
+        </div>
         <button className="btn-reset-view" onClick={handleResetView} title="Reset Chart Zoom">
           {lang === 'zh' ? '重置视图' : 'Reset View'}
         </button>

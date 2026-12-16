@@ -282,7 +282,7 @@ async def analyze(
     market: str = Query("crypto"),
     symbol: str = Query("BTCUSDT"),
     interval: str = Query("1h"),
-    limit: int = Query(500, ge=50, le=800),
+    limit: int = Query(1000, ge=50, le=1500),
     replay_index: int = Query(-1),
     ma_type: str = Query("ema"),
     ma_fast: int = Query(20, ge=2, le=250),
