@@ -70,6 +70,61 @@ const getHistoryLimit = (iv: string): number => {
   return 600;
 };
 
+type FavMetaEntry = { market: MarketType; name: string; exchange: string };
+
+const inferMarketFromSymbol = (sym: string): MarketType => {
+  const upper = sym.toUpperCase();
+  if (upper.endsWith('USDT')) return 'crypto';
+  if (upper.endsWith('=F') || upper.startsWith('DX-Y')) return 'commodity';
+  return 'us';
+};
+
+const makeFallbackRadarItem = (
+  sym: string,
+  mkt: MarketType,
+  name: string,
+  exchange: string,
+  sector = '自选',
+  sectorEn = 'Watchlist',
+  setupZh = '自选',
+  setupEn = 'Fav',
+  score = 45
+): RadarItem => ({
+  symbol: sym,
+  market: mkt,
+  name,
+  exchange,
+  sector,
+  sector_en: sectorEn,
+  alias: '',
+  price: 0,
+  change_pct: 0,
+  rvol: 1,
+  rsi14: 50,
+  atr_pct: 0,
+  ema20: 0,
+  ema60: 0,
+  sma120: 0,
+  ma_spread_pct: 0,
+  dist_ema20_pct: 0,
+  rs_20d: 0,
+  in_fib_pit: false,
+  right_side_bounce: false,
+  crash_lock: false,
+  is_squeeze: false,
+  is_resilient: false,
+  setup: 'watch',
+  setup_zh: setupZh,
+  setup_en: setupEn,
+  tags: ['watch'],
+  radar_score: score,
+  entry_ref: 0,
+  target_ref: 0,
+  stop_ref: 0,
+  stop_dist_pct: 0,
+  risk_parity_pct: 0,
+});
+
 export function App() {
   const [lang, setLang] = useState<LangType>('zh');
   const [market, setMarket] = useState<MarketType>('crypto');
@@ -83,6 +138,15 @@ export function App() {
       return saved ? JSON.parse(saved) : DEFAULT_FAVORITES;
     } catch {
       return DEFAULT_FAVORITES;
+    }
+  });
+  const [favMeta, setFavMeta] = useState<Record<string, FavMetaEntry>>(() => {
+    try {
+      const saved = localStorage.getItem('obs_fav_meta');
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
     }
   });
 
@@ -694,6 +758,14 @@ export function App() {
     localStorage.setItem('obs_favorites', JSON.stringify(favorites));
   }, [favorites]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('obs_fav_meta', JSON.stringify(favMeta));
+    } catch {
+      // ignore storage errors
+    }
+  }, [favMeta]);
+
   type NativeBridgeWin = Window & {
     __IS_OBS_MAC_APP?: boolean;
     __onNativeZoom?: (pct: number) => void;
@@ -766,9 +838,29 @@ export function App() {
 
   const toggleFavorite = (sym: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    const adding = !favorites.includes(sym);
     setFavorites((prev) =>
-      prev.includes(sym) ? prev.filter((x) => x !== sym) : [...prev, sym]
+      prev.includes(sym) ? prev.filter((x) => x !== sym) : [sym, ...prev]
     );
+    if (adding) {
+      const fromRadar = radarData?.items?.find((it) => it.symbol === sym);
+      const fromSyms = symbols.find((s) => s.symbol === sym);
+      const fromCurrent = data?.meta?.symbol === sym ? data.meta : null;
+      const entry: FavMetaEntry | null = fromCurrent
+        ? {
+            market: (fromCurrent.market as MarketType) || inferMarketFromSymbol(sym),
+            name: fromCurrent.name || sym,
+            exchange: fromCurrent.exchange || '',
+          }
+        : fromRadar
+        ? { market: fromRadar.market, name: fromRadar.name, exchange: fromRadar.exchange }
+        : fromSyms
+        ? { market: fromSyms.market, name: fromSyms.name, exchange: fromSyms.exchange }
+        : { market: inferMarketFromSymbol(sym), name: sym, exchange: '' };
+      if (entry) {
+        setFavMeta((prev) => ({ ...prev, [sym]: entry }));
+      }
+    }
   };
 
   const switchViewMode = useCallback((mode: ViewMode) => {
@@ -1351,42 +1443,32 @@ export function App() {
     const q = searchQuery.trim().toLowerCase();
     const baseItems: RadarItem[] =
       radarData && radarData.items.length > 0
-        ? radarData.items
-        : symbols.map((s) => ({
-            symbol: s.symbol,
-            market: s.market,
-            name: s.name,
-            exchange: s.exchange,
-            sector: s.sector || '',
-            sector_en: s.sector_en || '',
-            alias: '',
-            price: 0,
-            change_pct: 0,
-            rvol: 1,
-            rsi14: 50,
-            atr_pct: 0,
-            ema20: 0,
-            ema60: 0,
-            sma120: 0,
-            ma_spread_pct: 0,
-            dist_ema20_pct: 0,
-            rs_20d: 0,
-            in_fib_pit: false,
-            right_side_bounce: false,
-            crash_lock: false,
-            is_squeeze: false,
-            is_resilient: false,
-            setup: 'watch',
-            setup_zh: '',
-            setup_en: '',
-            tags: ['watch'],
-            radar_score: 50,
-            entry_ref: 0,
-            target_ref: 0,
-            stop_ref: 0,
-            stop_dist_pct: 0,
-            risk_parity_pct: 0,
-          }));
+        ? [...radarData.items]
+        : symbols.map((s) =>
+            makeFallbackRadarItem(
+              s.symbol,
+              s.market,
+              s.name,
+              s.exchange,
+              s.sector || '',
+              s.sector_en || '',
+              '',
+              '',
+              50
+            )
+          );
+
+    const existingSyms = new Set(baseItems.map((it) => it.symbol));
+    for (const favSym of favorites) {
+      if (existingSyms.has(favSym)) continue;
+      const metaEntry = favMeta[favSym];
+      const symEntry = symbols.find((s) => s.symbol === favSym);
+      const mkt = metaEntry?.market || symEntry?.market || inferMarketFromSymbol(favSym);
+      const name = metaEntry?.name || symEntry?.name || favSym;
+      const exch = metaEntry?.exchange || symEntry?.exchange || (mkt === 'crypto' ? 'Binance' : 'US');
+      baseItems.push(makeFallbackRadarItem(favSym, mkt, name, exch));
+      existingSyms.add(favSym);
+    }
 
     const out = baseItems.filter((it) => {
       if (sideMarketFilter === 'crypto' && it.market !== 'crypto') return false;
@@ -1412,56 +1494,41 @@ export function App() {
     if (q) {
       for (const s of symbols) {
         if (!out.some((x) => x.symbol === s.symbol && x.market === s.market)) {
-          out.push({
-            symbol: s.symbol,
-            market: s.market,
-            name: s.name,
-            exchange: s.exchange,
-            sector: s.sector || '检索',
-            sector_en: s.sector_en || 'Search',
-            alias: '',
-            price: 0,
-            change_pct: 0,
-            rvol: 1,
-            rsi14: 50,
-            atr_pct: 0,
-            ema20: 0,
-            ema60: 0,
-            sma120: 0,
-            ma_spread_pct: 0,
-            dist_ema20_pct: 0,
-            rs_20d: 0,
-            in_fib_pit: false,
-            right_side_bounce: false,
-            crash_lock: false,
-            is_squeeze: false,
-            is_resilient: false,
-            setup: 'watch',
-            setup_zh: '自定义',
-            setup_en: 'Custom',
-            tags: ['watch'],
-            radar_score: 40,
-            entry_ref: 0,
-            target_ref: 0,
-            stop_ref: 0,
-            stop_dist_pct: 0,
-            risk_parity_pct: 0,
-          });
+          out.push(
+            makeFallbackRadarItem(
+              s.symbol,
+              s.market,
+              s.name,
+              s.exchange,
+              s.sector || '检索',
+              s.sector_en || 'Search',
+              '自定义',
+              'Custom',
+              40
+            )
+          );
         }
       }
     }
-    if (symbolOrder.length > 0) {
-      const orderMap = new Map(symbolOrder.map((k, idx) => [k, idx]));
-      const indexed = out.map((item, origIdx) => ({
-        item,
-        origIdx,
-        rank: orderMap.get(`${item.market}:${item.symbol}`) ?? Number.MAX_SAFE_INTEGER,
-      }));
-      indexed.sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.origIdx - b.origIdx));
-      return indexed.map((x) => x.item);
-    }
-    return out;
-  }, [radarData, symbols, sideMarketFilter, sideStrategy, sideSector, searchQuery, favorites, symbolOrder]);
+
+    const favSet = new Set(favorites);
+    const favIdxMap = new Map(favorites.map((s, idx) => [s, idx]));
+    const orderMap = new Map(symbolOrder.map((k, idx) => [k, idx]));
+    const indexed = out.map((item, origIdx) => ({
+      item,
+      origIdx,
+      favGroup: favSet.has(item.symbol) ? 0 : 1,
+      favIdx: favIdxMap.get(item.symbol) ?? Number.MAX_SAFE_INTEGER,
+      rank: orderMap.get(`${item.market}:${item.symbol}`) ?? Number.MAX_SAFE_INTEGER,
+    }));
+    indexed.sort((a, b) => {
+      if (a.favGroup !== b.favGroup) return a.favGroup - b.favGroup;
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      if (a.favGroup === 0 && a.favIdx !== b.favIdx) return a.favIdx - b.favIdx;
+      return a.origIdx - b.origIdx;
+    });
+    return indexed.map((x) => x.item);
+  }, [radarData, symbols, sideMarketFilter, sideStrategy, sideSector, searchQuery, favorites, favMeta, symbolOrder]);
 
   const reorderSideItem = useCallback(
     (fromKey: string, toKey: string, pos: 'above' | 'below') => {
@@ -1592,11 +1659,24 @@ export function App() {
       interval: iv.key,
     }));
 
-    const assetSrc = radarData?.items?.length ? radarData.items : displayedSideItems;
+    const rawAssetSrc = radarData?.items?.length ? [...radarData.items] : [...displayedSideItems];
+    const assetSyms = new Set(rawAssetSrc.map((it) => it.symbol));
+    for (const favSym of favorites) {
+      if (assetSyms.has(favSym)) continue;
+      const metaEntry = favMeta[favSym];
+      const mkt = metaEntry?.market || inferMarketFromSymbol(favSym);
+      rawAssetSrc.push(makeFallbackRadarItem(favSym, mkt, metaEntry?.name || favSym, metaEntry?.exchange || ''));
+      assetSyms.add(favSym);
+    }
+    const favIdxCmd = new Map(favorites.map((s, idx) => [s, idx]));
+    const assetSrc = rawAssetSrc
+      .map((it, idx) => ({ it, idx, favRank: favIdxCmd.get(it.symbol) ?? Number.MAX_SAFE_INTEGER }))
+      .sort((a, b) => (a.favRank !== b.favRank ? a.favRank - b.favRank : a.idx - b.idx))
+      .map((x) => x.it);
     const assets: CmdKEntry[] = assetSrc.map((it) => ({
       kind: 'asset',
       id: `asset:${it.market}:${it.symbol}`,
-      title: `${it.symbol} · ${it.name}`,
+      title: `${favorites.includes(it.symbol) ? '★ ' : ''}${it.symbol} · ${it.name}`,
       sub: `${it.sector || it.market.toUpperCase()} · ${it.change_pct >= 0 ? '+' : ''}${it.change_pct.toFixed(2)}% · 评分 ${it.radar_score}`,
       badge: it.market === 'crypto' ? '₿ 加密' : it.market === 'commodity' ? '🛢️ 商品' : '$ 美股',
       market: it.market,
@@ -1635,7 +1715,7 @@ export function App() {
       });
     }
     return entries.slice(0, 14);
-  }, [cmdKQuery, radarData, displayedSideItems, dualChartMode, layers.vpvr, layers.compare, switchViewMode]);
+  }, [cmdKQuery, radarData, displayedSideItems, dualChartMode, layers.vpvr, layers.compare, switchViewMode, favorites, favMeta]);
 
   const runCmdKEntry = useCallback(
     (entry: CmdKEntry) => {

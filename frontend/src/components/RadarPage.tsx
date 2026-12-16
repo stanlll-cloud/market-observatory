@@ -89,11 +89,15 @@ export const RadarPage: React.FC<RadarPageProps> = React.memo(({
     });
 
     const sorted = [...list];
+    const favSet = new Set(favorites);
     sorted.sort((a: RadarItem, b: RadarItem) => {
       if (sortBy === 'chg_desc') return b.change_pct - a.change_pct;
       if (sortBy === 'chg_asc') return a.change_pct - b.change_pct;
       if (sortBy === 'rs') return b.rs_20d - a.rs_20d;
       if (sortBy === 'squeeze') return Math.abs(a.ma_spread_pct) - Math.abs(b.ma_spread_pct);
+      const aFav = favSet.has(a.symbol) ? 0 : 1;
+      const bFav = favSet.has(b.symbol) ? 0 : 1;
+      if (aFav !== bFav) return aFav - bFav;
       if (b.radar_score !== a.radar_score) return b.radar_score - a.radar_score;
       return b.rs_20d - a.rs_20d;
     });
