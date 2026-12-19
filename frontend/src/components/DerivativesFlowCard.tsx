@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Activity, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { Activity, RefreshCw } from 'lucide-react';
 import type { DerivativesFlowResponse, LangType } from '../types';
 
 interface Props {
@@ -17,18 +17,8 @@ function fmtUsd(v?: number): string {
   return `$${Math.round(v)}`;
 }
 
-function fmtTimeShort(ts: number): string {
-  if (!ts) return '-';
-  const d = new Date(ts * 1000);
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mi = String(d.getMinutes()).padStart(2, '0');
-  return `${hh}:${mi}`;
-}
-
 export const DerivativesFlowCard: React.FC<Props> = ({ data, loading, lang, onRefresh }) => {
   const isZh = lang === 'zh';
-  const [liqWin, setLiqWin] = useState<'15m' | '1h' | '4h' | '24h'>('1h');
-  const [showRecent, setShowRecent] = useState<boolean>(false);
 
   const oiSvg = useMemo(() => {
     const pts = data?.oi?.series?.slice(-24) || [];
@@ -88,11 +78,6 @@ export const DerivativesFlowCard: React.FC<Props> = ({ data, loading, lang, onRe
   const oi = data.oi!;
   const fund = data.funding!;
   const ls = data.long_short!;
-  const liq = data.liquidations!;
-  const bkt = liq.buckets?.[liqWin] || { short_usd: 0, long_usd: 0, short_count: 0, long_count: 0 };
-  const totalLiq = bkt.short_usd + bkt.long_usd;
-  const shortLiqPct = totalLiq > 0 ? Math.round((bkt.short_usd / totalLiq) * 100) : 50;
-  const uptimeMin = Math.max(0, Math.floor((liq.uptime_sec || 0) / 60));
 
   const maxAbsFund = Math.max(
     0.0001,
@@ -108,10 +93,6 @@ export const DerivativesFlowCard: React.FC<Props> = ({ data, loading, lang, onRe
           <span>{isZh ? '合约仓位流 · 挤空透视' : 'Derivatives · Squeeze'}</span>
         </span>
         <div className="hl-head-right">
-          <span className={`df-ws-pill ${liq.ws_connected ? 'live' : 'off'}`} title="!forceOrder@arr WebSocket">
-            <i />
-            {liq.ws_connected ? (isZh ? '实时流' : 'WS') : isZh ? '重连中' : 'Sync'}
-          </span>
           <button
             type="button"
             className={`hl-icon-btn ${loading ? 'spinning' : ''}`}
@@ -166,73 +147,10 @@ export const DerivativesFlowCard: React.FC<Props> = ({ data, loading, lang, onRe
         )}
       </div>
 
-      {/* 2. Real-time Liquidations */}
+      {/* 2. Funding Rate */}
       <div className="df-sec">
         <div className="df-sec-head">
-          <span>{isZh ? `② 实时强平 (监听${uptimeMin}分)` : `② Live Liq (${uptimeMin}m)`}</span>
-          <div className="df-liq-tabs">
-            {(['15m', '1h', '4h', '24h'] as const).map((w) => (
-              <button
-                key={w}
-                type="button"
-                className={liqWin === w ? 'active' : ''}
-                onClick={() => setLiqWin(w)}
-              >
-                {w.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="df-liq-grid">
-          <div className="df-liq-box short">
-            <span>{isZh ? '爆空 (空单强平)' : 'Short Liq'}</span>
-            <b>{fmtUsd(bkt.short_usd)}</b>
-            <em>{bkt.short_count}{isZh ? '笔' : ''}</em>
-          </div>
-          <div className="df-liq-box long">
-            <span>{isZh ? '爆多 (多单强平)' : 'Long Liq'}</span>
-            <b>{fmtUsd(bkt.long_usd)}</b>
-            <em>{bkt.long_count}{isZh ? '笔' : ''}</em>
-          </div>
-        </div>
-        {totalLiq > 0 && (
-          <div className="bias-bar df-liq-bar">
-            <div className="bias-fill-bull" style={{ width: `${shortLiqPct}%` }} />
-            <div className="bias-fill-bear" style={{ width: `${100 - shortLiqPct}%` }} />
-          </div>
-        )}
-        {liq.recent && liq.recent.length > 0 && (
-          <div className="df-recent-wrap">
-            <button
-              type="button"
-              className="df-recent-toggle"
-              onClick={() => setShowRecent((v) => !v)}
-            >
-              <span>{isZh ? `最近强平 (${liq.recent.length})` : `Recent (${liq.recent.length})`}</span>
-              {showRecent ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-            </button>
-            {showRecent && (
-              <div className="df-recent-list">
-                {liq.recent.map((ev, idx) => (
-                  <div key={`${ev.time}-${idx}`} className="df-recent-row">
-                    <span>{fmtTimeShort(ev.time)}</span>
-                    <b className={ev.side === 'short' ? 'bull' : 'bear'}>
-                      {ev.side === 'short' ? (isZh ? '爆空' : 'S-Liq') : isZh ? '爆多' : 'L-Liq'}
-                    </b>
-                    <span>{ev.price.toLocaleString('en-US', { maximumFractionDigits: 4 })}</span>
-                    <b>{fmtUsd(ev.usd)}</b>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* 3. Funding Rate */}
-      <div className="df-sec">
-        <div className="df-sec-head">
-          <span>{isZh ? '③ 资金费率' : '③ Funding Rate'}</span>
+          <span>{isZh ? '② 资金费率' : '② Funding Rate'}</span>
           <span className={`df-fund-tag ${fund.state}`}>{isZh ? fund.label_zh : fund.label_en}</span>
         </div>
         <div className="df-fund-row">
@@ -258,10 +176,10 @@ export const DerivativesFlowCard: React.FC<Props> = ({ data, loading, lang, onRe
         </div>
       </div>
 
-      {/* 4. Long / Short Ratio */}
+      {/* 3. Long / Short Ratio */}
       <div className="df-sec">
         <div className="df-sec-head">
-          <span>{isZh ? '④ 大户多空比' : '④ Top L/S Ratio'}</span>
+          <span>{isZh ? '③ 大户多空比' : '③ Top L/S Ratio'}</span>
           <span className={`df-ls-tag ${ls.state}`}>{isZh ? ls.label_zh : ls.label_en}</span>
         </div>
         <div className="df-ls-top">

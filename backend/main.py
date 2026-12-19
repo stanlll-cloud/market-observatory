@@ -22,11 +22,7 @@ from structure_engine import (
 from macro_intel import fetch_macro_intelligence
 from liquidation_engine import fetch_hyperliquid_liquidation
 from options_chain_engine import fetch_options_chain
-from derivatives_engine import (
-    fetch_derivatives_flow,
-    start_force_order_loop,
-    stop_force_order_loop,
-)
+from derivatives_engine import fetch_derivatives_flow
 from radar_engine import start_radar_loop, stop_radar_loop, get_radar_snapshot
 from ma_alert_engine import (
     start_ma_alert_loop,
@@ -45,11 +41,9 @@ from ma_alert_engine import (
 async def lifespan(_app: FastAPI):
     start_radar_loop()
     start_ma_alert_loop()
-    start_force_order_loop()
     try:
         yield
     finally:
-        await stop_force_order_loop()
         await stop_ma_alert_loop()
         await stop_radar_loop()
 
