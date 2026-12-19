@@ -441,21 +441,29 @@ async def analyze(
     )
     analysis["decision"] = decision
 
-    # 同步期权建议与唯一决策权限，严禁出现“禁买 Call”与“BUY_CALL”冲突
+    # 同步期权建议与唯一决策权限，严禁出现任何与 permission 冲突的 Call/Put 提示
     opt_adv = analysis.get("options_advice")
     if opt_adv and decision:
         perm = decision["permission"]
-        if perm in ("SHORT_ONLY", "NONE") and opt_adv.get("signal") == "BUY_CALL":
+        sig = str(opt_adv.get("signal") or "")
+        sig_zh = str(opt_adv.get("signal_zh") or "")
+        if perm == "SHORT_ONLY" and (sig == "BUY_CALL" or "Call" in sig_zh or "回踩黄线买" in sig_zh):
             opt_adv["signal"] = "WAIT_IV"
-            opt_adv["direction"] = "WAIT"
-            opt_adv["signal_zh"] = f"统一权限 {perm} · 禁买 Call"
-            opt_adv["signal_en"] = f"Locked ({perm}) · No Call"
+            opt_adv["direction"] = "PUT"
+            opt_adv["signal_zh"] = "统一权限 SHORT_ONLY · 禁买 Call，仅等反抽受阻买 Put"
+            opt_adv["signal_en"] = "SHORT_ONLY · No Call; wait rebound for Put"
             opt_adv["size_zh"] = decision["headline_zh"]
-        elif perm in ("LONG_ONLY", "NONE") and opt_adv.get("signal") == "BUY_PUT":
+        elif perm == "LONG_ONLY" and (sig == "BUY_PUT" or "Put" in sig_zh):
+            opt_adv["signal"] = "WAIT_IV"
+            opt_adv["direction"] = "CALL"
+            opt_adv["signal_zh"] = "统一权限 LONG_ONLY · 禁买 Put，仅等回踩买 Call"
+            opt_adv["signal_en"] = "LONG_ONLY · No Put; wait pullback for Call"
+            opt_adv["size_zh"] = decision["headline_zh"]
+        elif perm == "NONE" and (sig in ("BUY_CALL", "BUY_PUT") or "Call" in sig_zh or "Put" in sig_zh):
             opt_adv["signal"] = "WAIT_IV"
             opt_adv["direction"] = "WAIT"
-            opt_adv["signal_zh"] = f"统一权限 {perm} · 禁买 Put"
-            opt_adv["signal_en"] = f"Locked ({perm}) · No Put"
+            opt_adv["signal_zh"] = "统一权限 NONE · 空仓观望"
+            opt_adv["signal_en"] = "NONE · Stay Flat"
             opt_adv["size_zh"] = decision["headline_zh"]
 
     info = get_symbol_info(data["meta"]["symbol"]) or SYMBOL_LABELS.get(data["meta"]["symbol"], {})
