@@ -179,7 +179,7 @@ async def _get_underlying_decision(underlying: str, interval: str = "4h") -> Opt
         daily_ma200: Optional[float] = None
         if isinstance(htf_res, dict) and not htf_res.get("error") and htf_res.get("candles"):
             htf_candles = htf_res["candles"]
-            htf_ma = compute_dual_ma(htf_candles, ma_type="ema", fast=20, slow=60)
+            htf_ma = compute_dual_ma(htf_candles, ma_type="ema", fast_period=20, slow_period=60)
             htf_lock = {
                 "interval": htf_iv,
                 "dual_ma": htf_ma,
