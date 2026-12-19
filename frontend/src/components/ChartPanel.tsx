@@ -1030,34 +1030,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
     }
 
-    // 4.5 Fibonacci Retracement (0.382 / 0.5 / 0.618) + Extensions (off by default; label respects 8-label cap)
-    if (layers.fib && data.analysis.fibonacci?.levels?.length) {
-      for (const lv of data.analysis.fibonacci.levels) {
-        const isGolden = lv.ratio === '0.618';
-        candleSeries.createPriceLine({
-          price: lv.price,
-          color: isGolden ? '#7E22CE' : 'rgba(95, 92, 85, 0.45)',
-          lineWidth: 1,
-          lineStyle: isGolden ? LineStyle.Dashed : LineStyle.Dotted,
-          axisLabelVisible: isGolden ? takeAxisSlot() : false,
-          title: isGolden ? `Fib ${lv.ratio}` : '',
-        });
-      }
-      const refClose = lastC.close || 1;
-      const extPrefix = data.analysis.fibonacci.scale === 'log' ? 'Log Ext' : 'Ext';
-      for (const ext of data.analysis.fibonacci.extensions || []) {
-        if (ext.price <= refClose * 0.4 || ext.price >= refClose * 2.2) continue;
-        const showLbl = takeAxisSlot();
-        candleSeries.createPriceLine({
-          price: ext.price,
-          color: '#D97706',
-          lineWidth: 1,
-          lineStyle: LineStyle.Dashed,
-          axisLabelVisible: showLbl,
-          title: showLbl ? `${extPrefix} ${ext.ratio}` : '',
-        });
-      }
-    }
+    // 4.5 Fibonacci Retracement (0.382 / 0.5 / 0.618): rendered dynamically in drawHud from visible range & timeframe (no static lines, keeps <=8 right axis labels)
 
     // 5. Markers: Decluttered — keep deduct (20/60扣) & recent crosses; only latest 1 for regime/signals/absorption
     const markers: SeriesMarker<Time>[] = [];
@@ -1408,6 +1381,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       layers.bull_band ||
       layers.fvg ||
       layers.vpvr ||
+      layers.fib ||
       Boolean(rrTool?.enabled && rrTool.entry > 0) ||
       Boolean(measurePts && measurePts.length > 0);
 
@@ -1429,14 +1403,50 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     const candles = data?.candles || [];
     if (!candles.length) return;
 
+    type PillCall = {
+      text: string;
+      x: number;
+      y: number;
+      fg: string;
+      bg: string;
+      border: string;
+      alignRight?: boolean;
+    };
+    const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+    const pendingFvgLabels: PillCall[] = [];
+    const pendingVpvrLabels: PillCall[] = [];
+    const pendingFibLabels: PillCall[] = [];
+
     const drawPill = (text: string, x: number, y: number, fg: string, bg: string, border: string, alignRight = false) => {
       ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
       const padX = 7;
       const metrics = ctx.measureText(text);
       const boxW = metrics.width + padX * 2;
       const boxH = 18;
-      const drawX = alignRight ? x - boxW : x;
-      const drawY = Math.max(4, Math.min(cssH - boxH - 4, y - boxH / 2));
+      const drawX = Math.max(4, Math.min(cssW - boxW - 4, alignRight ? x - boxW : x));
+      const baseY = Math.max(4, Math.min(cssH - boxH - 4, y - boxH / 2));
+
+      const overlaps = (candY: number) => {
+        const cx1 = drawX - 2;
+        const cy1 = candY - 2;
+        const cx2 = drawX + boxW + 2;
+        const cy2 = candY + boxH + 2;
+        for (const b of placedBoxes) {
+          if (cx1 < b.x2 && cx2 > b.x1 && cy1 < b.y2 && cy2 > b.y1) return true;
+        }
+        return false;
+      };
+
+      const offsets = [0, -21, 21, -42, 42, -63, 63, -84, 84];
+      let drawY = baseY;
+      for (const off of offsets) {
+        const candY = Math.max(4, Math.min(cssH - boxH - 4, baseY + off));
+        if (!overlaps(candY)) {
+          drawY = candY;
+          break;
+        }
+      }
+      placedBoxes.push({ x1: drawX - 2, y1: drawY - 2, x2: drawX + boxW + 2, y2: drawY + boxH + 2 });
 
       ctx.fillStyle = bg;
       ctx.strokeStyle = border;
@@ -1449,6 +1459,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       ctx.fillStyle = fg;
       ctx.textBaseline = 'middle';
       ctx.fillText(text, drawX + padX, drawY + boxH / 2 + 0.5);
+      return { x: drawX, y: drawY, w: boxW, h: boxH };
     };
 
     // 0.4 牛熊20带 (EMA20 + MA20/SMA20 云带填充)
@@ -1538,15 +1549,15 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
               ? `${isBull ? '多头FVG' : '空头FVG'} $${fmtPrice(z.bottom)}~$${fmtPrice(z.top)}${fillTxt}`
               : `${isBull ? 'Bull FVG' : 'Bear FVG'} $${fmtPrice(z.bottom)}-$${fmtPrice(z.top)}`;
           const pillX = Math.max(12, Math.min(x0 + 6, Math.max(12, fvgRightEdge - 340)));
-          drawPill(
-            lbl,
-            pillX,
-            boxY + boxH / 2,
-            isBull ? '#B91C1C' : '#0E8F5B',
-            'rgba(252, 249, 242, 0.94)',
-            isBull ? 'rgba(217, 56, 41, 0.48)' : 'rgba(14, 143, 91, 0.48)',
-            false
-          );
+          pendingFvgLabels.push({
+            text: lbl,
+            x: pillX,
+            y: boxY + boxH / 2,
+            fg: isBull ? '#B91C1C' : '#0E8F5B',
+            bg: 'rgba(252, 249, 242, 0.94)',
+            border: isBull ? 'rgba(217, 56, 41, 0.48)' : 'rgba(14, 143, 91, 0.48)',
+            alignRight: false,
+          });
         }
       }
     }
@@ -1674,14 +1685,14 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
             ctx.stroke();
             ctx.restore();
             if (showFullLabels) {
-              drawPill(
-                `▲ VAH 70%筹码上沿 $${fmtPrice(vahPrice)} (放量站上加速)`,
-                12,
-                yVah,
-                '#1D4ED8',
-                'rgba(252, 249, 242, 0.94)',
-                'rgba(29, 78, 216, 0.42)'
-              );
+              pendingVpvrLabels.push({
+                text: `▲ VAH 70%筹码上沿 $${fmtPrice(vahPrice)} (放量站上加速)`,
+                x: 12,
+                y: yVah,
+                fg: '#1D4ED8',
+                bg: 'rgba(252, 249, 242, 0.94)',
+                border: 'rgba(29, 78, 216, 0.42)',
+              });
             }
           }
 
@@ -1696,14 +1707,14 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
             ctx.stroke();
             ctx.restore();
             if (showFullLabels && (yVah === null || Math.abs(yVal - yVah) > 22)) {
-              drawPill(
-                `▼ VAL 70%筹码下沿 $${fmtPrice(valPrice)} (跌破防跳水)`,
-                12,
-                yVal,
-                '#0E8F5B',
-                'rgba(252, 249, 242, 0.94)',
-                'rgba(14, 143, 91, 0.42)'
-              );
+              pendingVpvrLabels.push({
+                text: `▼ VAL 70%筹码下沿 $${fmtPrice(valPrice)} (跌破防跳水)`,
+                x: 12,
+                y: yVal,
+                fg: '#0E8F5B',
+                bg: 'rgba(252, 249, 242, 0.94)',
+                border: 'rgba(14, 143, 91, 0.42)',
+              });
             }
           }
 
@@ -1722,16 +1733,118 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
             if (yVah !== null && Math.abs(labelY - yVah) < 20) labelY = Number(yPoc) + 18;
             const roleTxt = lastClose >= pocPrice ? '现价在上=强支撑' : '现价在下=套牢压力墙';
             const resTxt = isEmaResonant ? ' · 与均线共振' : '';
-            drawPill(
-              showFullLabels
+            pendingVpvrLabels.push({
+              text: showFullLabels
                 ? `POC 庄家成本峰 $${fmtPrice(pocPrice)} · ${roleTxt}${resTxt}`
                 : `POC $${fmtPrice(pocPrice)}`,
-              12,
-              labelY,
-              '#D95000',
-              'rgba(245, 233, 217, 0.96)',
-              'rgba(240, 92, 0, 0.55)'
-            );
+              x: 12,
+              y: labelY,
+              fg: '#D95000',
+              bg: 'rgba(245, 233, 217, 0.96)',
+              border: 'rgba(240, 92, 0, 0.55)',
+            });
+          }
+        }
+      }
+    }
+
+    // 1.5 Dynamic Visible-Range Fibonacci Retracement (adapts to timeframe 1H/4H/1D/1W & zoom/scroll window)
+    if (layers.fib && candles.length >= 10) {
+      const range = mainChart.timeScale().getVisibleLogicalRange();
+      const fromIdx = Math.max(0, Math.floor(range?.from ?? Math.max(0, candles.length - 120)));
+      const toIdx = Math.min(candles.length - 1, Math.ceil(range?.to ?? candles.length - 1));
+      const visStart = toIdx - fromIdx >= 9 ? fromIdx : Math.max(0, candles.length - 120);
+      const visEnd = toIdx - fromIdx >= 9 ? toIdx : candles.length - 1;
+      const vis = candles.slice(visStart, visEnd + 1);
+
+      if (vis.length >= 10) {
+        let hiIdx = 0;
+        let loIdx = 0;
+        for (let i = 1; i < vis.length; i++) {
+          if (vis[i].high > vis[hiIdx].high) hiIdx = i;
+          if (vis[i].low < vis[loIdx].low) loIdx = i;
+        }
+        const swingHigh = vis[hiIdx].high;
+        const swingLow = vis[loIdx].low;
+        const hiTime = vis[hiIdx].time;
+        const loTime = vis[loIdx].time;
+
+        if (swingHigh > swingLow) {
+          const isUp = loIdx <= hiIdx;
+          const useLog = (interval === '1d' || interval === '1w') && swingLow > 0;
+          const fibRightEdge = layers.vpvr
+            ? Math.max(120, cssW - Math.min(138, Math.round(cssW * 0.16)) - 8)
+            : Math.max(120, cssW - 68);
+          const tsScale = mainChart.timeScale();
+          const anchorLeftTime = Math.min(hiTime, loTime);
+          const rawStartX = tsScale.timeToCoordinate(anchorLeftTime as UTCTimestamp);
+          const startX = rawStartX !== null ? Math.max(10, Math.min(fibRightEdge - 80, Number(rawStartX))) : 10;
+          const showFullFib = !compact && cssW >= 460;
+
+          const drawAnchor = (t: number, price: number, text: string, color: string) => {
+            const x = tsScale.timeToCoordinate(t as UTCTimestamp);
+            const y = series.priceToCoordinate(price);
+            if (x === null || y === null) return;
+            const nx = Number(x);
+            const ny = Number(y);
+            if (nx < 0 || nx > cssW - 10 || ny < 0 || ny > cssH) return;
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#FCF9F2';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+            pendingFibLabels.push({
+              text,
+              x: Math.min(fibRightEdge - 4, nx + 6),
+              y: ny,
+              fg: color,
+              bg: 'rgba(252, 249, 242, 0.92)',
+              border: 'rgba(126, 34, 206, 0.35)',
+              alignRight: nx > fibRightEdge - 90,
+            });
+          };
+
+          drawAnchor(hiTime, swingHigh, `Fib顶 $${fmtPrice(swingHigh)}`, '#7E22CE');
+          drawAnchor(loTime, swingLow, `Fib底 $${fmtPrice(swingLow)}`, '#6D28D9');
+
+          const ratios: Array<0.382 | 0.5 | 0.618> = [0.382, 0.5, 0.618];
+          const logHi = useLog ? Math.log(swingHigh) : 0;
+          const logLo = useLog ? Math.log(swingLow) : 0;
+          for (const r of ratios) {
+            const price = useLog
+              ? Math.exp(isUp ? logHi - r * (logHi - logLo) : logLo + r * (logHi - logLo))
+              : isUp
+                ? swingHigh - r * (swingHigh - swingLow)
+                : swingLow + r * (swingHigh - swingLow);
+            const y = series.priceToCoordinate(price);
+            if (y === null) continue;
+            const ny = Number(y);
+            if (ny <= 6 || ny >= cssH - 6) continue;
+            const isGolden = r === 0.618;
+            ctx.save();
+            ctx.setLineDash(isGolden ? [6, 4] : [3, 4]);
+            ctx.strokeStyle = isGolden ? '#7E22CE' : 'rgba(126, 34, 206, 0.45)';
+            ctx.lineWidth = isGolden ? 1.4 : 1;
+            ctx.beginPath();
+            ctx.moveTo(startX, ny);
+            ctx.lineTo(fibRightEdge, ny);
+            ctx.stroke();
+            ctx.restore();
+
+            const suffix = isGolden && showFullFib ? (useLog ? ' · 对数黄金位' : ' · 黄金位') : '';
+            pendingFibLabels.push({
+              text: `Fib ${r} $${fmtPrice(price)}${suffix}`,
+              x: fibRightEdge - 4,
+              y: ny,
+              fg: isGolden ? '#FFFFFF' : '#6B21A8',
+              bg: isGolden ? '#7E22CE' : 'rgba(250, 245, 255, 0.94)',
+              border: isGolden ? '#581C87' : 'rgba(126, 34, 206, 0.42)',
+              alignRight: true,
+            });
           }
         }
       }
@@ -1931,7 +2044,18 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         }
       }
     }
-  }, [data, layers.dual_ma, layers.vpvr, layers.fvg, layers.bull_band, compact, rrTool, measurePts, lang]);
+
+    // 5. Render deferred labels in strict priority order so EMA20/EMA60 stay anchored & nothing overlaps
+    for (const p of pendingVpvrLabels) {
+      drawPill(p.text, p.x, p.y, p.fg, p.bg, p.border, p.alignRight);
+    }
+    for (const p of pendingFibLabels) {
+      drawPill(p.text, p.x, p.y, p.fg, p.bg, p.border, p.alignRight);
+    }
+    for (const p of pendingFvgLabels) {
+      drawPill(p.text, p.x, p.y, p.fg, p.bg, p.border, p.alignRight);
+    }
+  }, [data, interval, layers.dual_ma, layers.vpvr, layers.fvg, layers.bull_band, layers.fib, compact, rrTool, measurePts, lang]);
 
   // Schedule HUD Canvas redraws on zoom/pan/scale/data updates
   useEffect(() => {

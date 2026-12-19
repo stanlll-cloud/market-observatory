@@ -517,14 +517,28 @@ def compute_bull_band(
     }
 
 
+_FIB_LOOKBACK_BY_IV: Dict[str, int] = {
+    "1m": 120,
+    "5m": 120,
+    "15m": 96,
+    "30m": 96,
+    "1h": 120,
+    "4h": 150,
+    "1d": 180,
+    "1w": 200,
+}
+
+
 def compute_fibonacci_confluence(
     candles: List[Dict[str, Any]],
     dual_ma: Dict[str, Any],
-    lookback: int = 120,
+    lookback: int | None = None,
     interval: str = "1h",
 ) -> Dict[str, Any]:
-    use_log_pref = (interval or "1h").lower().strip() in ("1d", "1w")
-    window = candles[-lookback:] if len(candles) > lookback else candles
+    iv_key = (interval or "1h").lower().strip()
+    eff_lookback = lookback if lookback is not None else _FIB_LOOKBACK_BY_IV.get(iv_key, 120)
+    use_log_pref = iv_key in ("1d", "1w")
+    window = candles[-eff_lookback:] if len(candles) > eff_lookback else candles
     if len(window) < 10:
         return {
             "direction": "up",
