@@ -560,9 +560,14 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     const compareKey = layers.compare && compareCandles?.length ? `${compareSymbol}:${compareCandles.length}:${compareCandles[compareCandles.length - 1].close}` : '';
     const isSameChart = chartKey === prevChartKeyRef.current;
     const dec = data.analysis.decision;
-    const effSide: 'bull' | 'bear' | null = dec ? dec.plan_side : activePlanSide;
-    const isPreviewPlan = dec ? dec.plan_status === 'preview' : false;
-    const planSig = effSide === 'bull' ? data.analysis.plans?.bull_plan : effSide === 'bear' ? data.analysis.plans?.bear_plan : undefined;
+    const effSide: 'bull' | 'bear' = activePlanSide;
+    const isCounterTrend = Boolean(
+      dec &&
+      ((effSide === 'bull' && (dec.permission === 'SHORT_ONLY' || dec.permission === 'NONE')) ||
+        (effSide === 'bear' && (dec.permission === 'LONG_ONLY' || dec.permission === 'NONE')))
+    );
+    const isPreviewPlan = isCounterTrend || (dec ? dec.plan_status === 'preview' : false);
+    const planSig = effSide === 'bull' ? data.analysis.plans?.bull_plan : data.analysis.plans?.bear_plan;
     const oiSig = subChartMode === 'oi' ? `${derivData?.oi?.series?.length || 0}:${derivData?.oi?.oi_usd || 0}` : 'macd';
     const userPosSig = userPosition ? `${userPosition.side}:${userPosition.entry}:${userPosition.stop || 0}:${userPosition.tp || 0}` : 'none';
     const structSig = [
@@ -575,7 +580,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       data.analysis.signals?.length ?? 0,
       data.analysis.fvg_zones?.length ?? 0,
       data.analysis.absorption?.length ?? 0,
-      effSide ?? 'none',
+      effSide,
+      isCounterTrend ? 'ctr' : 'ok',
       isPreviewPlan ? 'prev' : 'act',
       planSig?.entry_low ?? 0,
       planSig?.stop_loss ?? 0,
@@ -1150,7 +1156,15 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
 
     if (layers.plan && activePlan && effSide) {
       const isBull = effSide === 'bull';
-      const pfx = isPreviewPlan ? (lang === 'zh' ? '预案·' : 'Prev ') : '';
+      const pfx = isCounterTrend
+        ? lang === 'zh'
+          ? '逆势·'
+          : 'Ctr '
+        : isPreviewPlan
+        ? lang === 'zh'
+          ? '预案·'
+          : 'Prev '
+        : '';
       const entryLbl = takeAxisSlot();
       const slLbl = takeAxisSlot();
       const t1Lbl = takeAxisSlot();
@@ -1158,7 +1172,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
 
       candleSeries.createPriceLine({
         price: activePlan.stop_loss,
-        color: isPreviewPlan ? '#94A3B8' : '#D93829',
+        color: isCounterTrend ? '#DC2626' : isPreviewPlan ? '#94A3B8' : '#D93829',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: slLbl,
@@ -1166,7 +1180,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       });
       candleSeries.createPriceLine({
         price: (activePlan.entry_low + activePlan.entry_high) / 2,
-        color: isPreviewPlan ? '#94A3B8' : '#141413',
+        color: isCounterTrend ? '#EA580C' : isPreviewPlan ? '#94A3B8' : '#141413',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: entryLbl,
@@ -1174,7 +1188,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       });
       candleSeries.createPriceLine({
         price: activePlan.t1,
-        color: isPreviewPlan ? '#CBD5E1' : '#1D4ED8',
+        color: isCounterTrend ? '#94A3B8' : isPreviewPlan ? '#CBD5E1' : '#1D4ED8',
         lineWidth: 1,
         lineStyle: LineStyle.Dotted,
         axisLabelVisible: t1Lbl,
@@ -1182,7 +1196,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       });
       candleSeries.createPriceLine({
         price: activePlan.t2,
-        color: isPreviewPlan ? '#CBD5E1' : '#0E8F5B',
+        color: isCounterTrend ? '#94A3B8' : isPreviewPlan ? '#CBD5E1' : '#0E8F5B',
         lineWidth: 1,
         lineStyle: LineStyle.Dotted,
         axisLabelVisible: t2Lbl,
@@ -2328,10 +2342,26 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   };
 
   const decision = data?.analysis.decision;
-  const effPlanSide: 'bull' | 'bear' | null = decision ? decision.plan_side : activePlanSide;
-  const isPreviewPlan = decision ? decision.plan_status === 'preview' : false;
+  const effPlanSide: 'bull' | 'bear' = activePlanSide;
+  const isBullForbidden = Boolean(
+    decision && (decision.permission === 'SHORT_ONLY' || decision.permission === 'NONE')
+  );
+  const isBearForbidden = Boolean(
+    decision && (decision.permission === 'LONG_ONLY' || decision.permission === 'NONE')
+  );
+  const isCounterTrendPlan =
+    (effPlanSide === 'bull' && isBullForbidden) || (effPlanSide === 'bear' && isBearForbidden);
+  const isPreviewPlan = isCounterTrendPlan || (decision ? decision.plan_status === 'preview' : false);
+  const permLabelZh =
+    decision?.permission === 'SHORT_ONLY'
+      ? '仅允许做空'
+      : decision?.permission === 'LONG_ONLY'
+      ? '仅允许做多'
+      : decision?.permission === 'NONE'
+      ? '空仓观望'
+      : '双向轻仓';
   const activePlan: TradePlan | undefined =
-    effPlanSide === 'bull' ? data?.analysis.plans?.bull_plan : effPlanSide === 'bear' ? data?.analysis.plans?.bear_plan : undefined;
+    effPlanSide === 'bull' ? data?.analysis.plans?.bull_plan : data?.analysis.plans?.bear_plan;
 
   const stepSec = INTERVAL_STEP_SEC[interval] || 3600;
   const lastCandle = data?.candles.length ? data.candles[data.candles.length - 1] : null;
@@ -2628,7 +2658,15 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
               onClick={() => setPlanCollapsed((v) => !v)}
             >
               <span>
-                {isPreviewPlan ? (lang === 'zh' ? '预案 · ' : 'Prev · ') : ''}
+                {isCounterTrendPlan
+                  ? lang === 'zh'
+                    ? '⚠️ 逆势观察 · '
+                    : '⚠️ Counter · '
+                  : isPreviewPlan
+                  ? lang === 'zh'
+                    ? '预案 · '
+                    : 'Prev · '
+                  : ''}
                 {lang === 'zh'
                   ? effPlanSide === 'bull'
                     ? `${tfTag} · 多头计划`
@@ -2636,7 +2674,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                   : effPlanSide === 'bull'
                   ? `${interval.toUpperCase()} Bull Plan`
                   : `${interval.toUpperCase()} Bear Plan`}
-                {isPreviewPlan ? (lang === 'zh' ? '（未触发）' : ' (Wait)') : ''}
+                {!isCounterTrendPlan && isPreviewPlan ? (lang === 'zh' ? '（未触发）' : ' (Wait)') : ''}
                 {planCollapsed ? ` · ${fmtPrice(activePlan.entry_low)}` : ''}
               </span>
               <button
@@ -2662,26 +2700,47 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                   </div>
                 )}
                 <div className="plan-tabs">
-                  {(!decision || decision.permission === 'LONG_ONLY' || decision.permission === 'BOTH_SMALL') && (
-                    <button
-                      className={`plan-tab ${effPlanSide === 'bull' ? 'active bull' : ''}`}
-                      onClick={() => onChangePlanSide('bull')}
-                    >
-                      {lang === 'zh' ? '多头 / Call' : 'Bull / Call'}
-                    </button>
-                  )}
-                  {(!decision || decision.permission === 'SHORT_ONLY' || decision.permission === 'BOTH_SMALL') && (
-                    <button
-                      className={`plan-tab ${effPlanSide === 'bear' ? 'active bear' : ''}`}
-                      onClick={() => onChangePlanSide('bear')}
-                    >
-                      {lang === 'zh' ? '空头 / Put' : 'Bear / Put'}
-                    </button>
-                  )}
+                  <button
+                    className={`plan-tab ${effPlanSide === 'bull' ? 'active bull' : ''}`}
+                    onClick={() => onChangePlanSide('bull')}
+                  >
+                    {lang === 'zh' ? '多头 / Call' : 'Bull / Call'}
+                    {isBullForbidden ? (lang === 'zh' ? ' · 逆势' : ' · Ctr') : ''}
+                  </button>
+                  <button
+                    className={`plan-tab ${effPlanSide === 'bear' ? 'active bear' : ''}`}
+                    onClick={() => onChangePlanSide('bear')}
+                  >
+                    {lang === 'zh' ? '空头 / Put' : 'Bear / Put'}
+                    {isBearForbidden ? (lang === 'zh' ? ' · 逆势' : ' · Ctr') : ''}
+                  </button>
                 </div>
                 <div className="plan-card">
+                  {isCounterTrendPlan && (
+                    <div
+                      style={{
+                        background: 'rgba(220, 38, 38, 0.09)',
+                        border: '1px solid rgba(220, 38, 38, 0.32)',
+                        color: '#B91C1C',
+                        borderRadius: '6px',
+                        padding: '5px 7px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        lineHeight: 1.35,
+                        marginBottom: '6px',
+                      }}
+                    >
+                      {lang === 'zh'
+                        ? `⚠️ 逆大周期观察（当前权限：${permLabelZh}）· 仅作点位参考，不改右侧统一结论`
+                        : `⚠️ Counter-trend view (${decision?.permission}) · Reference only; right decision card unchanged`}
+                    </div>
+                  )}
                   <div className={`plan-status ${isPreviewPlan ? 'preview' : effPlanSide}`}>
-                    {isPreviewPlan
+                    {isCounterTrendPlan
+                      ? lang === 'zh'
+                        ? `逆势观察 · 仅看点位参考`
+                        : 'Counter-trend · Reference Only'
+                      : isPreviewPlan
                       ? lang === 'zh'
                         ? `预案·未触发（等待条件满足）`
                         : 'Preview · Awaiting Trigger'
