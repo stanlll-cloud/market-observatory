@@ -12,9 +12,20 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from market_data import fetch_market_data, fetch_live_tick, search_symbols, get_symbol_info
-from structure_engine import analyze_structure, compute_dual_ma, apply_htf_to_risk_gates, get_timeframe_profile
+from structure_engine import (
+    analyze_structure,
+    compute_dual_ma,
+    apply_htf_to_risk_gates,
+    get_timeframe_profile,
+    build_unified_decision,
+)
 from macro_intel import fetch_macro_intelligence
 from liquidation_engine import fetch_hyperliquid_liquidation
+from derivatives_engine import (
+    fetch_derivatives_flow,
+    start_force_order_loop,
+    stop_force_order_loop,
+)
 from radar_engine import start_radar_loop, stop_radar_loop, get_radar_snapshot
 from ma_alert_engine import (
     start_ma_alert_loop,
@@ -33,9 +44,11 @@ from ma_alert_engine import (
 async def lifespan(_app: FastAPI):
     start_radar_loop()
     start_ma_alert_loop()
+    start_force_order_loop()
     try:
         yield
     finally:
+        await stop_force_order_loop()
         await stop_ma_alert_loop()
         await stop_radar_loop()
 
@@ -97,6 +110,15 @@ async def hyperliquid_liquidation(
     force: int = Query(0, ge=0, le=1),
 ):
     return await fetch_hyperliquid_liquidation(symbol=symbol, interval=interval, force=bool(force))
+
+
+@app.get("/api/derivatives")
+async def derivatives_flow(
+    symbol: str = Query("BTCUSDT"),
+    interval: str = Query("1h"),
+    force: int = Query(0, ge=0, le=1),
+):
+    return await fetch_derivatives_flow(symbol=symbol, interval=interval, force=bool(force))
 
 
 @app.get("/api/tick")
@@ -288,6 +310,7 @@ async def analyze(
     ma_fast: int = Query(20, ge=2, le=250),
     ma_slow: int = Query(60, ge=3, le=500),
     force: int = Query(0, ge=0, le=1),
+    htf_tangled_mode: str = Query("wait"),
 ):
     # 动态高一级周期大势锁 (15m->1H, 1H->4H, 4H->1D, 1D->1W, 1W 独立) — 与主K线并发拉取提速50%
     tf_prof = get_timeframe_profile(interval)
@@ -306,7 +329,7 @@ async def analyze(
             market=market,
             symbol=symbol,
             interval=htf_interval,
-            limit=150,
+            limit=220,
             replay_index=-1,
             force=bool(force),
         )
@@ -380,6 +403,60 @@ async def analyze(
             analysis.get("dual_ma"),
             bool((analysis.get("buy_advice") or {}).get("crash_lock")),
         )
+
+    # Layer 4 宏观仓位：统一取日线 MA200（优先复用已加载日线，不产生多余请求）
+    daily_ma200 = None
+    try:
+        daily_candles = None
+        if interval == "1d" and candles:
+            daily_candles = candles
+        elif htf_interval == "1d" and isinstance(htf_data, dict) and htf_data.get("candles"):
+            daily_candles = htf_data["candles"]
+        else:
+            d_res = await fetch_market_data(
+                market=market,
+                symbol=symbol,
+                interval="1d",
+                limit=220,
+                replay_index=-1,
+                force=False,
+            )
+            if isinstance(d_res, dict) and d_res.get("candles"):
+                daily_candles = d_res["candles"]
+        if daily_candles and len(daily_candles) >= 200:
+            daily_ma200 = sum(float(c["close"]) for c in daily_candles[-200:]) / 200.0
+    except Exception:
+        daily_ma200 = None
+
+    decision = build_unified_decision(
+        candles=candles,
+        interval=interval,
+        dual_ma=analysis.get("dual_ma") or {},
+        htf_lock=htf_lock,
+        plans=analysis.get("plans"),
+        buy_advice=analysis.get("buy_advice"),
+        bull_pct=int((analysis.get("bias") or {}).get("bull_pct") or 50),
+        daily_ma200=daily_ma200,
+        htf_tangled_mode=htf_tangled_mode,
+    )
+    analysis["decision"] = decision
+
+    # 同步期权建议与唯一决策权限，严禁出现“禁买 Call”与“BUY_CALL”冲突
+    opt_adv = analysis.get("options_advice")
+    if opt_adv and decision:
+        perm = decision["permission"]
+        if perm in ("SHORT_ONLY", "NONE") and opt_adv.get("signal") == "BUY_CALL":
+            opt_adv["signal"] = "WAIT_IV"
+            opt_adv["direction"] = "WAIT"
+            opt_adv["signal_zh"] = f"统一权限 {perm} · 禁买 Call"
+            opt_adv["signal_en"] = f"Locked ({perm}) · No Call"
+            opt_adv["size_zh"] = decision["headline_zh"]
+        elif perm in ("LONG_ONLY", "NONE") and opt_adv.get("signal") == "BUY_PUT":
+            opt_adv["signal"] = "WAIT_IV"
+            opt_adv["direction"] = "WAIT"
+            opt_adv["signal_zh"] = f"统一权限 {perm} · 禁买 Put"
+            opt_adv["signal_en"] = f"Locked ({perm}) · No Put"
+            opt_adv["size_zh"] = decision["headline_zh"]
 
     info = get_symbol_info(data["meta"]["symbol"]) or SYMBOL_LABELS.get(data["meta"]["symbol"], {})
     data["meta"]["name"] = info.get("name", data["meta"]["symbol"])

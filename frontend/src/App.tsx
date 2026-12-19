@@ -20,12 +20,16 @@ import { CalculatorPage } from './components/CalculatorPage';
 import { LiquidationCard } from './components/LiquidationCard';
 import { DirectionScorecardCard } from './components/DirectionScorecardCard';
 import { MaBacktestCard } from './components/MaBacktestCard';
+import { UnifiedDecisionCard } from './components/UnifiedDecisionCard';
+import { UserPositionCard } from './components/UserPositionCard';
+import { DerivativesFlowCard } from './components/DerivativesFlowCard';
 import { PineExportModal } from './components/PineExportModal';
 import type { PineExportParams } from './utils/pineExport';
 import type {
   AnalyzeResponse,
   CalendarResponse,
   Candle,
+  DerivativesFlowResponse,
   EtfPlanResponse,
   LangType,
   LayerToggles,
@@ -41,6 +45,7 @@ import type {
   RadarResponse,
   RrToolState,
   SymbolItem,
+  UserPositionLine,
   ViewMode,
 } from './types';
 
@@ -210,11 +215,30 @@ export function App() {
   const [macroData, setMacroData] = useState<MacroIntelResponse | null>(null);
   const [liqData, setLiqData] = useState<LiquidationResponse | null>(null);
   const [liqLoading, setLiqLoading] = useState<boolean>(false);
+  const [derivData, setDerivData] = useState<DerivativesFlowResponse | null>(null);
+  const [derivLoading, setDerivLoading] = useState<boolean>(false);
   const [showLiqOnChart, setShowLiqOnChart] = useState<boolean>(true);
+  const [userPositions, setUserPositions] = useState<Record<string, UserPositionLine>>(() => {
+    try {
+      const saved = localStorage.getItem('obs_user_positions_v1');
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('obs_user_positions_v1', JSON.stringify(userPositions));
+    } catch {
+      // ignore storage errors
+    }
+  }, [userPositions]);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const analyzeAbortRef = useRef<AbortController | null>(null);
   const liqAbortRef = useRef<AbortController | null>(null);
+  const derivAbortRef = useRef<AbortController | null>(null);
   const loadingRef = useRef<boolean>(false);
   loadingRef.current = loading;
 
@@ -234,8 +258,8 @@ export function App() {
     macd: true,
     bull_band: false,
     vwap: false,
-    vpvr: false,
-    fvg: false,
+    vpvr: true,
+    fvg: true,
     absorption: false,
     deduct: true,
     compare: false,
@@ -251,7 +275,7 @@ export function App() {
 
   const [layers, setLayers] = useState<LayerToggles>(() => {
     try {
-      const saved = localStorage.getItem('obs_chart_layers_v2');
+      const saved = localStorage.getItem('obs_chart_layers_v3');
       if (saved) return { ...DEFAULT_LAYERS, ...JSON.parse(saved) };
     } catch {
       // ignore storage errors
@@ -260,7 +284,7 @@ export function App() {
   });
   useEffect(() => {
     try {
-      localStorage.setItem('obs_chart_layers_v2', JSON.stringify(layers));
+      localStorage.setItem('obs_chart_layers_v3', JSON.stringify(layers));
     } catch {
       // ignore storage errors
     }
@@ -443,7 +467,6 @@ export function App() {
 
   const [activePlanSide, setActivePlanSide] = useState<'bull' | 'bear'>('bull');
   const [pineModalParams, setPineModalParams] = useState<PineExportParams | null>(null);
-  const [rgExpanded, setRgExpanded] = useState<boolean>(false);
 
   // Mobile Portrait & Landscape Responsive States
   const [mobileTab, setMobileTab] = useState<'chart' | 'intel' | 'symbols'>('chart');
@@ -1043,14 +1066,8 @@ export function App() {
           if (!silent) setErrorMsg(json.error);
         } else {
           setData(json);
-          if (!silent) {
-            if (json.analysis.buy_advice?.action === 'AVOID') {
-              setActivePlanSide('bear');
-            } else if (json.analysis.bias.bull_pct >= 50) {
-              setActivePlanSide('bull');
-            } else {
-              setActivePlanSide('bear');
-            }
+          if (!silent && json.analysis.decision?.plan_side) {
+            setActivePlanSide(json.analysis.decision.plan_side);
           }
         }
       } catch (err) {
@@ -1108,6 +1125,35 @@ export function App() {
     }
   }, []);
 
+  const loadDerivatives = useCallback(async (m: MarketType, sym: string, iv: string, silent = false, force = false) => {
+    if (m !== 'crypto') {
+      derivAbortRef.current?.abort();
+      setDerivData(null);
+      setDerivLoading(false);
+      return;
+    }
+    derivAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    derivAbortRef.current = ctrl;
+    if (!silent) setDerivLoading(true);
+    try {
+      const res = await fetch(
+        `/api/derivatives?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(iv)}${force ? '&force=1' : ''}`,
+        { signal: ctrl.signal }
+      );
+      const json: DerivativesFlowResponse = await res.json();
+      if (!ctrl.signal.aborted && json && typeof json.supported === 'boolean') {
+        setDerivData(json);
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return;
+    } finally {
+      if (derivAbortRef.current === ctrl) {
+        setDerivLoading(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     loadAnalysis(market, symbol, interval, replayIndex, maConfig, false);
   }, [market, symbol, interval, replayIndex, maConfig, loadAnalysis]);
@@ -1118,7 +1164,8 @@ export function App() {
 
   useEffect(() => {
     loadLiquidation(market, symbol, interval, false, false);
-  }, [market, symbol, interval, loadLiquidation]);
+    loadDerivatives(market, symbol, interval, false, false);
+  }, [market, symbol, interval, loadLiquidation, loadDerivatives]);
 
   // 2.5s 秒级实时行情 Tick 刷新(仅在看盘台开启，切换到雷达/日历时零功耗暂停!)
   useEffect(() => {
@@ -1190,6 +1237,7 @@ export function App() {
       loadMacro(market, symbol);
       if (market === 'crypto') {
         loadLiquidation(market, symbol, interval, true, false);
+        loadDerivatives(market, symbol, interval, true, false);
       }
     }, 45000);
 
@@ -1198,7 +1246,7 @@ export function App() {
       window.clearInterval(fullId);
       window.clearInterval(macroId);
     };
-  }, [replayIndex, viewMode, market, symbol, interval, maConfig, loadAnalysis, loadMacro, loadLiquidation]);
+  }, [replayIndex, viewMode, market, symbol, interval, maConfig, loadAnalysis, loadMacro, loadLiquidation, loadDerivatives]);
 
   // Dual-Chart Secondary Timeframe Sync Fetcher
   useEffect(() => {
@@ -2040,6 +2088,7 @@ export function App() {
                 loadAnalysis(market, symbol, interval, replayIndex, maConfig, false, true);
                 loadMacro(market, symbol, true);
                 loadLiquidation(market, symbol, interval, false, true);
+                loadDerivatives(market, symbol, interval, false, true);
                 loadRadar(true);
               }
             }}
@@ -2443,6 +2492,7 @@ export function App() {
                   loadAnalysis(market, symbol, interval, replayIndex, maConfig, false, true);
                   loadMacro(market, symbol, true);
                   loadLiquidation(market, symbol, interval, false, true);
+                  loadDerivatives(market, symbol, interval, false, true);
                   loadRadar(true);
                 }}
                 disabled={loading}
@@ -3182,10 +3232,21 @@ export function App() {
             >
               <div className="etf-pills-row">
                 <span className="etf-strip-tag">
-                  {lang === 'zh' ? '美股ETF风向' : 'US ETF Flows'}
+                  {lang === 'zh' ? '关联ETF强弱' : 'ETF Strength'}
                 </span>
                 <div className="etf-pills-scroll">
-                  {macroData.etfs.map((etf) => {
+                  {macroData.etfs
+                    .filter((etf) => {
+                      const up = symbol.toUpperCase();
+                      if (market === 'crypto') {
+                        if (up.startsWith('BTC')) return ['IBIT', 'FBTC', 'QQQ'].includes(etf.symbol);
+                        if (up.startsWith('ETH')) return ['ETHA', 'IBIT', 'QQQ'].includes(etf.symbol);
+                        return ['IBIT', 'FBTC', 'ETHA', 'QQQ'].includes(etf.symbol);
+                      }
+                      if (market === 'commodity') return ['GLD', 'TLT', 'SPY'].includes(etf.symbol);
+                      return ['QQQ', 'SPY', 'SMH', 'GLD'].includes(etf.symbol);
+                    })
+                    .map((etf) => {
                     const isUp = etf.change_pct >= 0;
                     return (
                       <button
@@ -3318,6 +3379,8 @@ export function App() {
                   }}
                   onExportPine={(side) => openPineFromPlan(side)}
                   liqOverlay={liqOverlay}
+                  userPosition={userPositions[`${market}:${symbol}`] || null}
+                  derivData={derivData}
                 />
               </div>
             ) : (
@@ -3356,6 +3419,8 @@ export function App() {
                 onOpenIndicators={openIndicatorsModal}
                 onExportPine={(side) => openPineFromPlan(side)}
                 liqOverlay={liqOverlay}
+                userPosition={userPositions[`${market}:${symbol}`] || null}
+                derivData={derivData}
               />
             )}
             {dualChartMode && (
@@ -3663,275 +3728,49 @@ export function App() {
 
           {rightTab === 'trade' && (
             <>
-              {/* Card 0: 购买建议 & 双均线系统 */}
-              {data?.analysis.buy_advice && (
-            <div className={`panel-card advice-card ${data.analysis.buy_advice.action.toLowerCase()}`}>
-              <div className="card-header">
-                <span>{lang === 'zh' ? '购买建议 · 均线共振' : 'Buy Advice · Dual MA'}</span>
-                <span className="advice-conf">
-                  {lang === 'zh' ? '综合评分' : 'Score'} {data.analysis.buy_advice.confidence}
-                </span>
-              </div>
+              <UnifiedDecisionCard
+                decision={data?.analysis.decision}
+                bullPlan={data?.analysis.plans?.bull_plan}
+                bearPlan={data?.analysis.plans?.bear_plan}
+                interval={interval}
+                lang={lang}
+                onExportPine={(side) => openPineFromPlan(side)}
+              />
 
-              <div className="advice-hero">
-                <span className={`advice-badge ${data.analysis.buy_advice.action.toLowerCase()}`}>
-                  {lang === 'zh'
-                    ? data.analysis.buy_advice.action_zh
-                    : data.analysis.buy_advice.action_en}
-                </span>
-                {data.analysis.dual_ma && (
-                  <span className="ma-trend-pill">
-                    {lang === 'zh'
-                      ? data.analysis.dual_ma.trend_label_zh
-                      : data.analysis.dual_ma.trend_label_en}
-                  </span>
-                )}
-              </div>
+              <UserPositionCard
+                symbol={symbol}
+                currentPrice={data?.meta.price || (data?.candles.length ? data.candles[data.candles.length - 1].close : 0)}
+                position={userPositions[`${market}:${symbol}`] || null}
+                lang={lang}
+                onSave={(pos) => {
+                  const key = `${market}:${symbol}`;
+                  setUserPositions((prev) => {
+                    const next = { ...prev };
+                    if (pos) next[key] = pos;
+                    else delete next[key];
+                    return next;
+                  });
+                }}
+              />
 
-              {(() => {
-                const activePlanObj =
-                  activePlanSide === 'bull'
-                    ? data.analysis.plans?.bull_plan
-                    : data.analysis.plans?.bear_plan;
-                const gate = activePlanObj?.risk_gate;
-                if (!gate) return null;
-                const vCls = gate.verdict.toLowerCase();
-                const icon =
-                  gate.verdict === 'GO' ? '✅' : gate.verdict === 'GO_SMALLER' ? '⚠️' : '⛔';
-                const reasons = lang === 'zh' ? gate.reasons_zh : gate.reasons_en;
-                return (
-                  <div className={`rg-card-bar ${vCls}`}>
-                    <div className="rg-card-top">
-                      <div className="rg-card-left">
-                        <span className="rg-lights" aria-hidden="true">
-                          <i className={`rg-dot red ${gate.verdict === 'NO_GO' ? 'on' : ''}`} />
-                          <i className={`rg-dot amber ${gate.verdict === 'GO_SMALLER' ? 'on' : ''}`} />
-                          <i className={`rg-dot green ${gate.verdict === 'GO' ? 'on' : ''}`} />
-                        </span>
-                        <span className="rg-verdict-badge">
-                          {icon}{' '}
-                          {lang === 'zh'
-                            ? `硬风控 · ${activePlanSide === 'bull' ? '多' : '空'} · ${gate.label_zh}`
-                            : `Risk Gate · ${activePlanSide === 'bull' ? 'LONG' : 'SHORT'} · ${gate.label_en}`}
-                        </span>
-                      </div>
-                      <div className="rg-card-right">
-                        <span className="rg-metrics">
-                          RR {gate.rr_t1}:1 · {gate.stop_atr} ATR
-                        </span>
-                        <button
-                          type="button"
-                          className="pine-mini-btn"
-                          onClick={() => openPineFromPlan(activePlanSide)}
-                          title={lang === 'zh' ? '导出 TradingView Pine v6 脚本' : 'Export TV Pine'}
-                        >
-                          TV Pine
-                        </button>
-                      </div>
-                    </div>
-                    <div className="rg-summary">
-                      <span>{lang === 'zh' ? gate.summary_zh : gate.summary_en}</span>
-                      {reasons.length > 1 && (
-                        <button
-                          type="button"
-                          className="rg-toggle-btn"
-                          onClick={() => setRgExpanded((v) => !v)}
-                        >
-                          {rgExpanded
-                            ? lang === 'zh'
-                              ? '收起'
-                              : 'Less'
-                            : lang === 'zh'
-                            ? `+${reasons.length - 1}项`
-                            : `+${reasons.length - 1}`}
-                        </button>
-                      )}
-                    </div>
-                    {rgExpanded && reasons.length > 1 && (
-                      <ul className="rg-reasons">
-                        {reasons.slice(1).map((r, i) => (
-                          <li key={i}>{r}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                );
-              })()}
-
-              <div className="advice-pos">
-                {lang === 'zh'
-                  ? data.analysis.buy_advice.position_zh
-                  : data.analysis.buy_advice.position_en}
-              </div>
-
-              {data.analysis.earnings_warning && (
-                <div className="earnings-iv-warn">
-                  {lang === 'zh'
-                    ? data.analysis.earnings_warning.warning_zh
-                    : data.analysis.earnings_warning.warning_en}
-                </div>
+              {market === 'crypto' && (
+                <DerivativesFlowCard
+                  data={derivData}
+                  loading={derivLoading}
+                  lang={lang}
+                  onRefresh={() => loadDerivatives(market, symbol, interval, false, true)}
+                />
               )}
 
-              <div className="advice-levels">
-                <div className="al-item">
-                  <span>{lang === 'zh' ? '买入区' : 'Buy Zone'}</span>
-                  <b>
-                    {fmtPrice(data.analysis.buy_advice.entry_low)} -{' '}
-                    {fmtPrice(data.analysis.buy_advice.entry_high)}
-                  </b>
-                </div>
-                <div className="al-item">
-                  <span>{lang === 'zh' ? '目标 / 止损' : 'T1 / SL'}</span>
-                  <b>
-                    <span className="bull">{fmtPrice(data.analysis.buy_advice.target_price)}</span>
-                    {' / '}
-                    <span className="bear">{fmtPrice(data.analysis.buy_advice.stop_loss)}</span>
-                  </b>
-                </div>
-                {data.analysis.buy_advice.risk_parity_pct !== undefined && (
-                  <div className="al-item">
-                    <span>{lang === 'zh' ? '1.5% 风险平价仓位上限' : '1.5% Risk-Parity Cap'}</span>
-                    <b className={data.analysis.buy_advice.crash_lock ? 'bear' : 'bull'}>
-                      {data.analysis.buy_advice.risk_parity_pct}%
-                      {data.analysis.buy_advice.stop_dist_pct
-                        ? ` (${lang === 'zh' ? '止损距' : 'SL'} ${data.analysis.buy_advice.stop_dist_pct}%)`
-                        : ''}
-                    </b>
-                  </div>
-                )}
-              </div>
-
-              <ul className="advice-reasons">
-                {(lang === 'zh'
-                  ? data.analysis.buy_advice.reasons_zh
-                  : data.analysis.buy_advice.reasons_en
-                ).map((r, i) => (
-                  <li key={i}>{r}</li>
-                ))}
-              </ul>
-
-              {/* 大周期大势锁 + 小白 3 步对照 */}
-              <div className="beginner-guide">
-                <div className="bg-title">
-                  {lang === 'zh' ? '小白 3 步核对清单' : '3-Step Checklist'}
-                </div>
-                {data.analysis.htf_lock && (
-                  <div className={`htf-row ${data.analysis.htf_lock.locked ? 'locked' : 'open'}`}>
-                    <span>
-                      ① {data.analysis.htf_lock.interval_zh}
-                      {lang === 'zh' ? '大势锁' : ' HTF Lock'}
-                    </span>
-                    <b>
-                      {data.analysis.htf_lock.locked
-                        ? lang === 'zh'
-                          ? '锁死 (黄线<蓝线)'
-                          : 'LOCKED'
-                        : lang === 'zh'
-                        ? '已解锁 (黄线>蓝线)'
-                        : 'OPEN'}
-                    </b>
-                  </div>
-                )}
-                <div className="htf-row">
-                  <span>② {lang === 'zh' ? '黄线 vs 蓝线' : 'Fast vs Slow'}</span>
-                  <b>
-                    {data.analysis.dual_ma && data.analysis.dual_ma.fast_val >= data.analysis.dual_ma.slow_val
-                      ? lang === 'zh'
-                        ? '黄线在上 (多头)'
-                        : 'Yellow > Blue'
-                      : lang === 'zh'
-                      ? '黄线在下 (空头)'
-                      : 'Yellow < Blue'}
-                  </b>
-                </div>
-                {data.analysis.fibonacci && (
-                  <div className={`htf-row ${data.analysis.fibonacci.confluence ? 'open' : ''}`}>
-                    <span>③ {lang === 'zh' ? '斐波那契共振' : 'Fib Confluence'}</span>
-                    <b style={{ color: data.analysis.fibonacci.confluence ? '#c084fc' : undefined }}>
-                      {lang === 'zh'
-                        ? data.analysis.fibonacci.match_label_zh
-                        : data.analysis.fibonacci.match_label_en}
-                    </b>
-                  </div>
-                )}
-                <div className="bg-tip">
-                  {lang === 'zh'
-                    ? data.analysis.buy_advice.action === 'BUY' ||
-                      data.analysis.buy_advice.action === 'ACCUMULATE'
-                      ? '④ 操作：回踩黄线附近可分批买，跌破蓝线止损；赚15%先卖一半，剩下一半保本拿波段。'
-                      : '④ 操作：大势未解锁前只看不买，等黄线真正站上蓝线且回踩不破再出手！'
-                    : '④ Rule: Only buy pullbacks to yellow MA when HTF is open; otherwise stay flat.'}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {interval === '1w' && (
-            <MaBacktestCard
-              backtest={data?.analysis.ma_backtest}
-              interval={interval}
-              market={market}
-              symbol={symbol}
-              lang={lang}
-            />
-          )}
-
-          {/* Card 0.3: 宏观牛熊四步曲 · 日线 SMA 20/60/120 扣抵系统 */}
-          {macroData?.cycle?.ready && (
-            <div className={`panel-card cycle-card ${macroData.cycle.permission_state}`}>
-              <div className="card-header">
-                <span>{lang === 'zh' ? '牛熊四步曲 · 日线扣抵' : 'Bull/Bear 4-Step · Daily'}</span>
-                <span className="tag-pill">
-                  {macroData.cycle.completed_steps} / 4
-                </span>
-              </div>
-
-              <div className={`cycle-perm ${macroData.cycle.permission_state}`}>
-                {lang === 'zh'
-                  ? macroData.cycle.permission_zh
-                  : macroData.cycle.permission_en}
-              </div>
-
-              <div className="cycle-smas">
-                <div className="cs-item">
-                  <span>SMA20</span>
-                  <b>{fmtPrice(macroData.cycle.sma20)}</b>
-                </div>
-                <div className="cs-item">
-                  <span>SMA60</span>
-                  <b>{fmtPrice(macroData.cycle.sma60)}</b>
-                </div>
-                <div className="cs-item">
-                  <span>SMA120</span>
-                  <b>{fmtPrice(macroData.cycle.sma120)}</b>
-                </div>
-              </div>
-
-              <div className="cycle-meta-row">
-                <span>
-                  {lang === 'zh' ? '20日扣抵: ' : '20D Deduct: '}
-                  <b>
-                    {lang === 'zh'
-                      ? macroData.cycle.deduct_label_zh
-                      : macroData.cycle.deduct_label_en}
-                  </b>
-                </span>
-                <span>
-                  {lang === 'zh' ? '20/60粘合: ' : 'Gap: '}
-                  <b>{macroData.cycle.gap_20_60_pct}%</b>
-                </span>
-              </div>
-
-              <div className="cycle-steps">
-                {macroData.cycle.steps.map((st) => (
-                  <div key={st.id} className={`c-step ${st.done ? 'done' : ''}`}>
-                    <span className="c-dot">{st.done ? '✓' : st.id}</span>
-                    <span>{lang === 'zh' ? st.label_zh : st.label_en}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+              {interval === '1w' && (
+                <MaBacktestCard
+                  backtest={data?.analysis.ma_backtest}
+                  interval={interval}
+                  market={market}
+                  symbol={symbol}
+                  lang={lang}
+                />
+              )}
             </>
           )}
 
@@ -4025,6 +3864,33 @@ export function App() {
 
           {rightTab === 'structure' && (
             <>
+              {macroData?.cycle?.ready && (
+                <div className={`panel-card cycle-card ${macroData.cycle.permission_state}`}>
+                  <div className="card-header">
+                    <span>{lang === 'zh' ? '日线扣抵参考 · 不覆盖主决策' : 'Daily Cycle Ref (Non-binding)'}</span>
+                    <span className="tag-pill">{macroData.cycle.completed_steps} / 4</span>
+                  </div>
+                  <div className="cycle-meta-row">
+                    <span>
+                      {lang === 'zh' ? '20日扣抵: ' : '20D Deduct: '}
+                      <b>{lang === 'zh' ? macroData.cycle.deduct_label_zh : macroData.cycle.deduct_label_en}</b>
+                    </span>
+                    <span>
+                      {lang === 'zh' ? '20/60粘合: ' : 'Gap: '}
+                      <b>{macroData.cycle.gap_20_60_pct}%</b>
+                    </span>
+                  </div>
+                  <div className="cycle-steps">
+                    {macroData.cycle.steps.map((st) => (
+                      <div key={st.id} className={`c-step ${st.done ? 'done' : ''}`}>
+                        <span className="c-dot">{st.done ? '✓' : st.id}</span>
+                        <span>{lang === 'zh' ? st.label_zh : st.label_en}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Card 1: Multi-factor Bias */}
               <div className="panel-card">
             <div className="card-header">

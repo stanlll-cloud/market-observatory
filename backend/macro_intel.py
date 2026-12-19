@@ -19,6 +19,7 @@ ETF_LIST = [
     {"symbol": "SMH", "label_zh": "半导体", "label_en": "Semis"},
     {"symbol": "IBIT", "label_zh": "贝莱德BTC", "label_en": "iShares BTC"},
     {"symbol": "FBTC", "label_zh": "富达BTC", "label_en": "Fidelity BTC"},
+    {"symbol": "ETHA", "label_zh": "贝莱德ETH", "label_en": "iShares ETH"},
     {"symbol": "GLD", "label_zh": "黄金ETF", "label_en": "Gold ETF"},
     {"symbol": "TLT", "label_zh": "20年美债", "label_en": "20Y Treasury"},
 ]
@@ -89,15 +90,15 @@ async def _fetch_single_etf(item: Dict[str, str], force: bool = False) -> Dict[s
                     rvol = round(vols[-1] / avg_v, 2)
 
         if change_pct >= 1.2 and rvol >= 1.05:
-            flow_state, flow_zh, flow_en = "strong_inflow", "放量抢筹", "Strong Inflow"
+            flow_state, flow_zh, flow_en = "strong_inflow", "放量走强", "Strong Up"
         elif change_pct >= 0.25:
-            flow_state, flow_zh, flow_en = "inflow", "资金流入", "Inflow"
+            flow_state, flow_zh, flow_en = "inflow", "偏强", "Up"
         elif change_pct <= -1.2 and rvol >= 1.05:
-            flow_state, flow_zh, flow_en = "strong_outflow", "放量出逃", "Strong Outflow"
+            flow_state, flow_zh, flow_en = "strong_outflow", "放量走弱", "Strong Down"
         elif change_pct <= -0.25:
-            flow_state, flow_zh, flow_en = "outflow", "资金流出", "Outflow"
+            flow_state, flow_zh, flow_en = "outflow", "偏弱", "Down"
         else:
-            flow_state, flow_zh, flow_en = "neutral", "存量观望", "Neutral"
+            flow_state, flow_zh, flow_en = "neutral", "平盘", "Flat"
 
         out = {
             "symbol": sym,
@@ -164,17 +165,17 @@ async def fetch_etf_flows(force: bool = False) -> Dict[str, Any]:
     btc_max_rvol = max(ibit.get("rvol", 1.0), fbtc.get("rvol", 1.0))
 
     if btc_avg_chg >= 1.2 and btc_max_rvol >= 1.0:
-        btc_flow_zh = f"华尔街现货ETF抢筹净流入 ({btc_avg_chg:+.2f}%)"
-        btc_flow_en = f"BTC Spot ETF Inflow ({btc_avg_chg:+.2f}%)"
+        btc_flow_zh = f"BTC ETF 放量走强 ({btc_avg_chg:+.2f}%)"
+        btc_flow_en = f"BTC ETF Strong Up ({btc_avg_chg:+.2f}%)"
     elif btc_avg_chg >= 0.3:
-        btc_flow_zh = f"现货ETF温和偏暖 ({btc_avg_chg:+.2f}%)"
-        btc_flow_en = f"BTC ETF Mild Inflow ({btc_avg_chg:+.2f}%)"
+        btc_flow_zh = f"BTC ETF 温和偏强 ({btc_avg_chg:+.2f}%)"
+        btc_flow_en = f"BTC ETF Mild Up ({btc_avg_chg:+.2f}%)"
     elif btc_avg_chg <= -1.2:
-        btc_flow_zh = f"现货ETF派发承压 ({btc_avg_chg:+.2f}%)"
-        btc_flow_en = f"BTC ETF Outflow Pressure ({btc_avg_chg:+.2f}%)"
+        btc_flow_zh = f"BTC ETF 走弱承压 ({btc_avg_chg:+.2f}%)"
+        btc_flow_en = f"BTC ETF Weak ({btc_avg_chg:+.2f}%)"
     else:
-        btc_flow_zh = f"现货ETF存量博弈 ({btc_avg_chg:+.2f}%)"
-        btc_flow_en = f"BTC ETF Neutral ({btc_avg_chg:+.2f}%)"
+        btc_flow_zh = f"BTC ETF 窄幅平盘 ({btc_avg_chg:+.2f}%)"
+        btc_flow_en = f"BTC ETF Flat ({btc_avg_chg:+.2f}%)"
 
     tlt_chg = tlt.get("change_pct", 0.0)
     if tlt_chg >= 0.45:

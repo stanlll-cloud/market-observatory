@@ -410,6 +410,129 @@ export interface MaBacktestResult {
   long_short: MaBacktestModeResult;
 }
 
+export interface DecisionTraceStep {
+  step: string;
+  tf: string;
+  tf_zh: string;
+  status: 'ok' | 'warn' | 'block';
+  result: string;
+}
+
+export interface UnifiedDecision {
+  permission: 'LONG_ONLY' | 'SHORT_ONLY' | 'BOTH_SMALL' | 'NONE';
+  action: 'ENTER_LONG' | 'ENTER_SHORT' | 'HOLD_LONG' | 'HOLD_SHORT' | 'WAIT';
+  plan_side: 'bull' | 'bear' | null;
+  plan_status: 'active' | 'preview' | 'none';
+  risk_gate: 'GO' | 'GO_SMALLER' | 'NO_GO';
+  size_mult: number;
+  preview_size_mult: number;
+  risk_parity_pct: number;
+  stop_dist_pct: number;
+  confidence: number;
+  bull_pct: number;
+  daily_ma200: number;
+  macro_adverse: boolean;
+  rebound_only_short: boolean;
+  headline_zh: string;
+  headline_en: string;
+  reason_zh: string;
+  reason_en: string;
+  trace: DecisionTraceStep[];
+}
+
+export interface UserPositionLine {
+  side: 'long' | 'short';
+  entry: number;
+  stop?: number;
+  tp?: number;
+}
+
+export interface DerivativesOiPoint {
+  time: number;
+  oi_usd: number;
+  oi_coins: number;
+  price: number;
+  oi_delta_pct: number;
+  px_delta_pct: number;
+  quadrant: 'short_covering' | 'new_longs' | 'new_shorts' | 'long_liq' | 'neutral';
+  short_liq_usd: number;
+  long_liq_usd: number;
+}
+
+export interface DerivativesLiqBucket {
+  short_usd: number;
+  long_usd: number;
+  short_count: number;
+  long_count: number;
+}
+
+export interface DerivativesLiqEvent {
+  time: number;
+  side: 'short' | 'long';
+  price: number;
+  usd: number;
+}
+
+export interface DerivativesFundingPoint {
+  time: number;
+  rate_pct: number;
+}
+
+export interface DerivativesFlowResponse {
+  supported: boolean;
+  symbol: string;
+  interval: string;
+  period: string;
+  reason_zh?: string;
+  reason_en?: string;
+  verdict_kind?: 'short_squeeze' | 'new_longs' | 'new_shorts' | 'long_liq' | 'neutral';
+  verdict_zh?: string;
+  verdict_en?: string;
+  bullets_zh?: string[];
+  bullets_en?: string[];
+  oi?: {
+    oi_usd: number;
+    oi_coins: number;
+    oi_chg_1_pct: number;
+    oi_chg_4_pct: number;
+    oi_chg_24_pct: number;
+    px_chg_1_pct: number;
+    px_chg_4_pct: number;
+    regime: 'short_covering' | 'new_longs' | 'new_shorts' | 'long_liq' | 'neutral';
+    label_zh: string;
+    label_en: string;
+    series: DerivativesOiPoint[];
+  };
+  funding?: {
+    current_rate_pct: number;
+    next_funding_time: number;
+    state: 'flip_positive' | 'flip_negative' | 'crowded_short' | 'crowded_long' | 'normal';
+    label_zh: string;
+    label_en: string;
+    history: DerivativesFundingPoint[];
+  };
+  long_short?: {
+    top_long_pct: number;
+    top_short_pct: number;
+    top_ratio: number;
+    top_short_delta_pct: number;
+    global_long_pct: number;
+    global_short_pct: number;
+    global_ratio: number;
+    state: 'shorts_exiting' | 'shorts_building' | 'stable';
+    label_zh: string;
+    label_en: string;
+  };
+  liquidations?: {
+    ws_connected: boolean;
+    uptime_sec: number;
+    total_stream_events: number;
+    buckets: Record<string, DerivativesLiqBucket>;
+    recent: DerivativesLiqEvent[];
+  };
+  updated_ts?: number;
+}
+
 export interface AnalysisData {
   fractals: Fractal[];
   strokes: Stroke[];
@@ -429,6 +552,7 @@ export interface AnalysisData {
   earnings_warning?: EarningsWarning | null;
   direction_scorecard?: DirectionScorecard | null;
   ma_backtest?: MaBacktestResult | null;
+  decision?: UnifiedDecision | null;
   bias: {
     bull_pct: number;
     bear_pct: number;

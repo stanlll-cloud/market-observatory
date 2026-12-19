@@ -19,6 +19,7 @@ import { computeBollinger, computeEma, computeSma } from '../utils/indicators';
 import type {
   AnalyzeResponse,
   Candle,
+  DerivativesFlowResponse,
   LayerToggles,
   LangType,
   MeasurePoint,
@@ -26,6 +27,7 @@ import type {
   PriceAlertItem,
   RrToolState,
   TradePlan,
+  UserPositionLine,
 } from '../types';
 
 const INTERVAL_STEP_SEC: Record<string, number> = {
@@ -83,6 +85,8 @@ interface ChartPanelProps {
     upper?: { price: number; label: string } | null;
     lower?: { price: number; label: string } | null;
   } | null;
+  userPosition?: UserPositionLine | null;
+  derivData?: DerivativesFlowResponse | null;
 }
 
 /** Isolated 1s timer leaf so main K-line ChartPanel NEVER re-renders every second */
@@ -194,7 +198,19 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   onOpenIndicators,
   onExportPine,
   liqOverlay = null,
+  userPosition = null,
+  derivData = null,
 }) => {
+  const [subChartMode, setSubChartMode] = useState<'oi' | 'macd'>('macd');
+  const userToggledSubRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (userToggledSubRef.current) return;
+    if (data?.meta.market === 'crypto' && derivData?.oi?.series?.length) {
+      setSubChartMode('oi');
+    } else if (data?.meta.market && data.meta.market !== 'crypto') {
+      setSubChartMode('macd');
+    }
+  }, [data?.meta.market, derivData?.oi?.series?.length]);
   const mainContainerRef = useRef<HTMLDivElement>(null);
   const hudCanvasRef = useRef<HTMLCanvasElement>(null);
   const macdContainerRef = useRef<HTMLDivElement>(null);
@@ -512,7 +528,12 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     const layersKey = JSON.stringify(layers);
     const compareKey = layers.compare && compareCandles?.length ? `${compareSymbol}:${compareCandles.length}:${compareCandles[compareCandles.length - 1].close}` : '';
     const isSameChart = chartKey === prevChartKeyRef.current;
-    const planSig = activePlanSide === 'bull' ? data.analysis.plans?.bull_plan : data.analysis.plans?.bear_plan;
+    const dec = data.analysis.decision;
+    const effSide: 'bull' | 'bear' | null = dec ? dec.plan_side : activePlanSide;
+    const isPreviewPlan = dec ? dec.plan_status === 'preview' : false;
+    const planSig = effSide === 'bull' ? data.analysis.plans?.bull_plan : effSide === 'bear' ? data.analysis.plans?.bear_plan : undefined;
+    const oiSig = subChartMode === 'oi' ? `${derivData?.oi?.series?.length || 0}:${derivData?.oi?.oi_usd || 0}` : 'macd';
+    const userPosSig = userPosition ? `${userPosition.side}:${userPosition.entry}:${userPosition.stop || 0}:${userPosition.tp || 0}` : 'none';
     const structSig = [
       data.candles.length,
       data.candles[data.candles.length - 1]?.time ?? 0,
@@ -523,10 +544,14 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       data.analysis.signals?.length ?? 0,
       data.analysis.fvg_zones?.length ?? 0,
       data.analysis.absorption?.length ?? 0,
+      effSide ?? 'none',
+      isPreviewPlan ? 'prev' : 'act',
       planSig?.entry_low ?? 0,
       planSig?.stop_loss ?? 0,
       planSig?.t1 ?? 0,
       planSig?.t2 ?? 0,
+      userPosSig,
+      oiSig,
     ].join(':');
 
     // Fast path: live tick OR silent 45s poll when structural signature didn't change -> update last candle in place!
@@ -851,7 +876,46 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
     }
 
-    // 4.2 Dual Moving Average (20 亮黄色 / 60 蓝色)
+    // Right price-axis label budget: <= 8 total (1 slot reserved for live close price)
+    let axisBudget = 7;
+    const takeAxisSlot = () => {
+      if (axisBudget > 0) {
+        axisBudget -= 1;
+        return true;
+      }
+      return false;
+    };
+
+    // Reserve highest-priority slots for User Real Position Lines (Entry / SL / TP)
+    const userPosLinesToDraw: Array<{ price: number; color: string; title: string; lineWidth: 1 | 2 }> = [];
+    if (userPosition && userPosition.entry > 0) {
+      userPosLinesToDraw.push({
+        price: userPosition.entry,
+        color: '#0284C7',
+        lineWidth: 2,
+        title: lang === 'zh' ? (userPosition.side === 'long' ? '我的多单' : '我的空单') : userPosition.side === 'long' ? 'My Long' : 'My Short',
+      });
+      if (userPosition.stop && userPosition.stop > 0) {
+        userPosLinesToDraw.push({
+          price: userPosition.stop,
+          color: '#EA580C',
+          lineWidth: 2,
+          title: lang === 'zh' ? '我的止损' : 'My SL',
+        });
+      }
+      if (userPosition.tp && userPosition.tp > 0) {
+        userPosLinesToDraw.push({
+          price: userPosition.tp,
+          color: '#7C3AED',
+          lineWidth: 2,
+          title: lang === 'zh' ? '我的止盈' : 'My TP',
+        });
+      }
+    }
+    const reservedForUserPos = Math.min(axisBudget, userPosLinesToDraw.length);
+    axisBudget -= reservedForUserPos;
+
+    // 4.2 Dual Moving Average (20 亮黄色 / 60 蓝色) — priority right below plan lines
     if (layers.dual_ma && data.analysis.dual_ma && data.analysis.dual_ma.fast_line.length > 0) {
       const maTag = data.analysis.dual_ma.ma_type.toUpperCase();
       const fastTag = `${maTag}${data.analysis.dual_ma.fast_period}`;
@@ -864,6 +928,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         time: p.time as UTCTimestamp,
         value: p.value,
       }));
+
+      const showMaLabels = axisBudget >= 2;
+      if (showMaLabels) axisBudget -= 2;
 
       const slowCushion = mainChart.addSeries(LineSeries, {
         color: 'rgba(252, 249, 242, 0.92)',
@@ -878,9 +945,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         color: '#2563EB',
         lineWidth: 3,
         priceLineVisible: false,
-        lastValueVisible: true,
+        lastValueVisible: showMaLabels,
         crosshairMarkerVisible: true,
-        title: slowTag,
+        title: showMaLabels ? slowTag : undefined,
       });
       slowSeries.setData(slowPts);
 
@@ -888,9 +955,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         color: '#A16207',
         lineWidth: 4,
         priceLineVisible: false,
-        lastValueVisible: true,
+        lastValueVisible: showMaLabels,
         crosshairMarkerVisible: false,
-        title: fastTag,
+        title: showMaLabels ? fastTag : undefined,
       });
       fastHalo.setData(fastPts);
 
@@ -930,38 +997,39 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
     }
 
-    // 4.5 Fibonacci Retracement (0.382 / 0.5 / 0.618) + Extensions (1.272 / 1.618 / 2.618)
+    // 4.5 Fibonacci Retracement (0.382 / 0.5 / 0.618) + Extensions (off by default; label respects 8-label cap)
     if (layers.fib && data.analysis.fibonacci?.levels?.length) {
       for (const lv of data.analysis.fibonacci.levels) {
         const isGolden = lv.ratio === '0.618';
         candleSeries.createPriceLine({
           price: lv.price,
-          color: isGolden ? '#7E22CE' : 'rgba(95, 92, 85, 0.50)',
+          color: isGolden ? '#7E22CE' : 'rgba(95, 92, 85, 0.45)',
           lineWidth: 1,
           lineStyle: isGolden ? LineStyle.Dashed : LineStyle.Dotted,
-          axisLabelVisible: true,
-          title: `Fib ${lv.ratio}`,
+          axisLabelVisible: isGolden ? takeAxisSlot() : false,
+          title: isGolden ? `Fib ${lv.ratio}` : '',
         });
       }
       const refClose = lastC.close || 1;
       const extPrefix = data.analysis.fibonacci.scale === 'log' ? 'Log Ext' : 'Ext';
       for (const ext of data.analysis.fibonacci.extensions || []) {
         if (ext.price <= refClose * 0.4 || ext.price >= refClose * 2.2) continue;
+        const showLbl = takeAxisSlot();
         candleSeries.createPriceLine({
           price: ext.price,
           color: '#D97706',
           lineWidth: 1,
           lineStyle: LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: `${extPrefix} ${ext.ratio}`,
+          axisLabelVisible: showLbl,
+          title: showLbl ? `${extPrefix} ${ext.ratio}` : '',
         });
       }
     }
 
-    // 5. Markers: Fractals (分型) & Signals (历史信号)
+    // 5. Markers: Decluttered — keep deduct (20/60扣) & recent crosses; only latest 1 for regime/signals/absorption
     const markers: SeriesMarker<Time>[] = [];
     if (layers.fractals) {
-      for (const f of data.analysis.fractals.slice(-40)) {
+      for (const f of data.analysis.fractals.slice(-12)) {
         markers.push({
           time: f.time as UTCTimestamp,
           position: f.type === 'top' ? 'aboveBar' : 'belowBar',
@@ -971,32 +1039,32 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         });
       }
     }
-    if (layers.signals) {
-      for (const sig of data.analysis.signals) {
+    if (layers.signals && data.analysis.signals?.length) {
+      for (const sig of data.analysis.signals.slice(-1)) {
         markers.push({
           time: sig.time as UTCTimestamp,
           position: sig.type === 'top_div' ? 'aboveBar' : 'belowBar',
           color: sig.type === 'top_div' ? '#D93829' : '#0E8F5B',
           shape: 'circle',
           text: sig.label,
-          size: 1.2,
+          size: 1.1,
         });
       }
     }
     if (layers.dual_ma && data.analysis.dual_ma?.crosses) {
-      for (const cr of data.analysis.dual_ma.crosses) {
+      for (const cr of data.analysis.dual_ma.crosses.slice(-3)) {
         markers.push({
           time: cr.time as UTCTimestamp,
           position: cr.type === 'golden' ? 'belowBar' : 'aboveBar',
           color: cr.type === 'golden' ? '#1D4ED8' : '#B45309',
           shape: cr.type === 'golden' ? 'arrowUp' : 'arrowDown',
           text: cr.label,
-          size: 1.2,
+          size: 1.1,
         });
       }
     }
     if (layers.regime && data.analysis.regime?.markers?.length) {
-      for (const rm of data.analysis.regime.markers) {
+      for (const rm of data.analysis.regime.markers.slice(-1)) {
         markers.push({
           time: rm.time as UTCTimestamp,
           position: 'aboveBar',
@@ -1007,9 +1075,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         });
       }
     }
-    // 5.3 主力吸筹 / 派发与插针扫损信号 (Absorption Radar)
+    // 5.3 主力吸筹 / 派发与插针扫损信号 (only latest 1)
     if (layers.absorption && data.analysis.absorption?.length) {
-      for (const ab of data.analysis.absorption) {
+      for (const ab of data.analysis.absorption.slice(-1)) {
         const isBull = ab.type === 'bull_absorb';
         markers.push({
           time: ab.time as UTCTimestamp,
@@ -1017,7 +1085,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           color: isBull ? '#D93829' : '#0E8F5B',
           shape: isBull ? 'arrowUp' : 'arrowDown',
           text: lang === 'zh' ? ab.label : ab.label_en,
-          size: ab.grade === 'A' ? 1.15 : 0.95,
+          size: ab.grade === 'A' ? 1.1 : 0.95,
         });
       }
     }
@@ -1058,79 +1126,97 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       createSeriesMarkers(candleSeries, markers);
     }
 
-    // 6. Trade Plan Price Lines & Projection Paths
-    const activePlan: TradePlan | undefined =
-      activePlanSide === 'bull' ? data.analysis.plans?.bull_plan : data.analysis.plans?.bear_plan;
-
-    if (layers.plan && activePlan) {
-      const isBull = activePlanSide === 'bull';
+    // 6. User Real Position Lines (highest priority solid lines)
+    for (const ul of userPosLinesToDraw) {
       candleSeries.createPriceLine({
-        price: activePlan.t2,
-        color: '#0E8F5B',
-        lineWidth: 1,
-        lineStyle: LineStyle.Dotted,
+        price: ul.price,
+        color: ul.color,
+        lineWidth: ul.lineWidth,
+        lineStyle: LineStyle.Solid,
         axisLabelVisible: true,
-        title: lang === 'zh' ? (isBull ? '多单目标T2' : '空单目标T2') : 'T2',
+        title: ul.title,
       });
+    }
+
+    // 6.2 Trade Plan Price Lines strictly driven by unified decision.plan_side (projection dotted paths REMOVED)
+    const activePlan: TradePlan | undefined =
+      effSide === 'bull' ? data.analysis.plans?.bull_plan : effSide === 'bear' ? data.analysis.plans?.bear_plan : undefined;
+
+    if (layers.plan && activePlan && effSide) {
+      const isBull = effSide === 'bull';
+      const pfx = isPreviewPlan ? (lang === 'zh' ? '预案·' : 'Prev ') : '';
+      const entryLbl = takeAxisSlot();
+      const slLbl = takeAxisSlot();
+      const t1Lbl = takeAxisSlot();
+      const t2Lbl = takeAxisSlot();
+
       candleSeries.createPriceLine({
-        price: activePlan.t1,
-        color: '#1D4ED8',
+        price: activePlan.stop_loss,
+        color: isPreviewPlan ? '#94A3B8' : '#D93829',
         lineWidth: 1,
-        lineStyle: LineStyle.Dotted,
-        axisLabelVisible: true,
-        title: lang === 'zh' ? (isBull ? '多单目标T1' : '空单目标T1') : 'T1',
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: slLbl,
+        title: slLbl ? `${pfx}${lang === 'zh' ? (isBull ? '多单止损' : '空单止损') : 'SL'}` : '',
       });
       candleSeries.createPriceLine({
         price: (activePlan.entry_low + activePlan.entry_high) / 2,
-        color: '#141413',
+        color: isPreviewPlan ? '#94A3B8' : '#141413',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: lang === 'zh' ? (isBull ? '做多买入' : '开空入场') : isBull ? 'Buy' : 'Short',
+        axisLabelVisible: entryLbl,
+        title: entryLbl ? `${pfx}${lang === 'zh' ? (isBull ? '做多买入' : '开空入场') : isBull ? 'Buy' : 'Short'}` : '',
       });
       candleSeries.createPriceLine({
-        price: activePlan.stop_loss,
-        color: '#D93829',
+        price: activePlan.t1,
+        color: isPreviewPlan ? '#CBD5E1' : '#1D4ED8',
         lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: lang === 'zh' ? (isBull ? '多单止损' : '空单止损') : 'SL',
+        lineStyle: LineStyle.Dotted,
+        axisLabelVisible: t1Lbl,
+        title: t1Lbl ? `${pfx}${lang === 'zh' ? '目标T1' : 'T1'}` : '',
+      });
+      candleSeries.createPriceLine({
+        price: activePlan.t2,
+        color: isPreviewPlan ? '#CBD5E1' : '#0E8F5B',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dotted,
+        axisLabelVisible: t2Lbl,
+        title: t2Lbl ? `${pfx}${lang === 'zh' ? '目标T2' : 'T2'}` : '',
       });
     }
 
-    if (layers.projection && activePlan) {
-      const isBullProj = activePlanSide === 'bull';
-      const p1 = mainChart.addSeries(LineSeries, {
-        color: isBullProj ? '#D93829' : '#0E8F5B',
-        lineWidth: 2,
-        lineStyle: LineStyle.Dashed,
+    // 7. Sub-chart: OI (持仓量变化% · 挤空四象限着色) or MACD
+    if (subChartMode === 'oi' && derivData?.oi?.series?.length) {
+      const quadColor: Record<string, string> = {
+        short_covering: 'rgba(245, 158, 11, 0.85)',
+        new_longs: 'rgba(217, 56, 41, 0.78)',
+        new_shorts: 'rgba(14, 143, 91, 0.78)',
+        long_liq: 'rgba(13, 148, 136, 0.72)',
+        neutral: 'rgba(148, 163, 184, 0.55)',
+      };
+      const oiHist = macdChart.addSeries(HistogramSeries, {
         priceLineVisible: false,
         lastValueVisible: false,
+        priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
       });
-      p1.setData(
-        activePlan.projection_paths.primary.map((p) => ({
+      oiHist.setData(
+        derivData.oi.series.map((p) => ({
           time: p.time as UTCTimestamp,
-          value: p.value,
+          value: p.oi_delta_pct,
+          color: quadColor[p.quadrant] || quadColor.neutral,
         }))
       );
-
-      const p2 = mainChart.addSeries(LineSeries, {
-        color: isBullProj ? '#0E8F5B' : '#D93829',
+      const zeroLine = macdChart.addSeries(LineSeries, {
+        color: 'rgba(148, 163, 184, 0.45)',
         lineWidth: 1,
         lineStyle: LineStyle.Dotted,
         priceLineVisible: false,
         lastValueVisible: false,
+        crosshairMarkerVisible: false,
       });
-      p2.setData(
-        activePlan.projection_paths.secondary.map((p) => ({
-          time: p.time as UTCTimestamp,
-          value: p.value,
-        }))
+      zeroLine.setData(
+        derivData.oi.series.map((p) => ({ time: p.time as UTCTimestamp, value: 0 }))
       );
-    }
-
-    // 7. MACD Sub-chart
-    if (data.macd.length > 0) {
+    } else if (data.macd.length > 0) {
       const histSeries = macdChart.addSeries(HistogramSeries, {
         priceLineVisible: false,
         lastValueVisible: false,
@@ -1179,7 +1265,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         mainChart.timeScale().fitContent();
       }
     }
-  }, [data, interval, layers, activePlanSide, lang, compareCandles, compareSymbol]);
+  }, [data, interval, layers, activePlanSide, lang, compareCandles, compareSymbol, userPosition, derivData, subChartMode]);
 
   // Shift key state for quick Shift + Click Measure Ruler
   useEffect(() => {
@@ -1864,13 +1950,14 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       alertLinesRef.current.push(posLine);
     }
 
+    // Keep HL liq walls visually dashed on chart without crowding the 8-label right price axis
     if (liqOverlay?.upper && liqOverlay.upper.price > 0) {
       const uLine = series.createPriceLine({
         price: liqOverlay.upper.price,
-        color: '#D93829',
+        color: 'rgba(217, 56, 41, 0.55)',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
+        axisLabelVisible: false,
         title: liqOverlay.upper.label,
       });
       alertLinesRef.current.push(uLine);
@@ -1879,10 +1966,10 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     if (liqOverlay?.lower && liqOverlay.lower.price > 0) {
       const lLine = series.createPriceLine({
         price: liqOverlay.lower.price,
-        color: '#0E8F5B',
+        color: 'rgba(14, 143, 91, 0.55)',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
+        axisLabelVisible: false,
         title: liqOverlay.lower.label,
       });
       alertLinesRef.current.push(lLine);
@@ -2010,8 +2097,11 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     });
   };
 
+  const decision = data?.analysis.decision;
+  const effPlanSide: 'bull' | 'bear' | null = decision ? decision.plan_side : activePlanSide;
+  const isPreviewPlan = decision ? decision.plan_status === 'preview' : false;
   const activePlan: TradePlan | undefined =
-    activePlanSide === 'bull' ? data?.analysis.plans?.bull_plan : data?.analysis.plans?.bear_plan;
+    effPlanSide === 'bull' ? data?.analysis.plans?.bull_plan : effPlanSide === 'bear' ? data?.analysis.plans?.bear_plan : undefined;
 
   const stepSec = INTERVAL_STEP_SEC[interval] || 3600;
   const lastCandle = data?.candles.length ? data.candles[data.candles.length - 1] : null;
@@ -2215,7 +2305,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           </div>
         )}
 
-        {!pickAlertMode && !rrTool?.pickField && (measureMode || shiftHeld) && (
+        {!pickAlertMode && !rrTool?.pickField && measureMode && (
           <div className="chart-pick-alert-banner measure">
             {measurePts.length === 0
               ? '📏 测距尺模式：依次点击起点与终点测算涨跌幅与磨底天数 (ESC退出)'
@@ -2286,7 +2376,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           </div>
         )}
 
-        {layers.plan && activePlan && (() => {
+        {layers.plan && activePlan && effPlanSide && (() => {
           const tfProf = data?.analysis.timeframe_profile;
           const tfTag = tfProf?.interval_zh || interval.toUpperCase();
           const entryMid = (activePlan.entry_low + activePlan.entry_high) / 2;
@@ -2302,19 +2392,21 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
             return `${p >= 0 ? '+' : ''}${p.toFixed(1)}%`;
           };
           return (
-          <div className={`plan-overlay ${planCollapsed ? 'collapsed' : ''}`}>
+          <div className={`plan-overlay ${planCollapsed ? 'collapsed' : ''} ${isPreviewPlan ? 'preview' : ''}`}>
             <div
               className="plan-overlay-head"
               onClick={() => setPlanCollapsed((v) => !v)}
             >
               <span>
+                {isPreviewPlan ? (lang === 'zh' ? '预案 · ' : 'Prev · ') : ''}
                 {lang === 'zh'
-                  ? activePlanSide === 'bull'
+                  ? effPlanSide === 'bull'
                     ? `${tfTag} · 多头计划`
                     : `${tfTag} · 空头计划`
-                  : activePlanSide === 'bull'
+                  : effPlanSide === 'bull'
                   ? `${interval.toUpperCase()} Bull Plan`
                   : `${interval.toUpperCase()} Bear Plan`}
+                {isPreviewPlan ? (lang === 'zh' ? '（未触发）' : ' (Wait)') : ''}
                 {planCollapsed ? ` · ${fmtPrice(activePlan.entry_low)}` : ''}
               </span>
               <button
@@ -2340,22 +2432,30 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                   </div>
                 )}
                 <div className="plan-tabs">
-                  <button
-                    className={`plan-tab ${activePlanSide === 'bull' ? 'active bull' : ''}`}
-                    onClick={() => onChangePlanSide('bull')}
-                  >
-                    {lang === 'zh' ? '多头 / Call' : 'Bull / Call'}
-                  </button>
-                  <button
-                    className={`plan-tab ${activePlanSide === 'bear' ? 'active bear' : ''}`}
-                    onClick={() => onChangePlanSide('bear')}
-                  >
-                    {lang === 'zh' ? '空头 / Put' : 'Bear / Put'}
-                  </button>
+                  {(!decision || decision.permission === 'LONG_ONLY' || decision.permission === 'BOTH_SMALL') && (
+                    <button
+                      className={`plan-tab ${effPlanSide === 'bull' ? 'active bull' : ''}`}
+                      onClick={() => onChangePlanSide('bull')}
+                    >
+                      {lang === 'zh' ? '多头 / Call' : 'Bull / Call'}
+                    </button>
+                  )}
+                  {(!decision || decision.permission === 'SHORT_ONLY' || decision.permission === 'BOTH_SMALL') && (
+                    <button
+                      className={`plan-tab ${effPlanSide === 'bear' ? 'active bear' : ''}`}
+                      onClick={() => onChangePlanSide('bear')}
+                    >
+                      {lang === 'zh' ? '空头 / Put' : 'Bear / Put'}
+                    </button>
+                  )}
                 </div>
                 <div className="plan-card">
-                  <div className={`plan-status ${activePlanSide}`}>
-                    {activePlanSide === 'bull'
+                  <div className={`plan-status ${isPreviewPlan ? 'preview' : effPlanSide}`}>
+                    {isPreviewPlan
+                      ? lang === 'zh'
+                        ? `预案·未触发（等待条件满足）`
+                        : 'Preview · Awaiting Trigger'
+                      : effPlanSide === 'bull'
                       ? lang === 'zh'
                         ? `做多计划 · ${activePlan.status}`
                         : `Long Plan · ${activePlan.status === '已触发' ? 'Triggered' : 'Pending'}`
@@ -2393,7 +2493,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                   <div className="plan-box target">
                     <span className="plan-lbl">
                       {lang === 'zh'
-                        ? activePlanSide === 'bull'
+                        ? effPlanSide === 'bull'
                           ? '多单止盈 T2'
                           : '空单止盈 T2'
                         : 'Target 2 (T2)'}
@@ -2405,7 +2505,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                   <div className="plan-box target">
                     <span className="plan-lbl">
                       {lang === 'zh'
-                        ? activePlanSide === 'bull'
+                        ? effPlanSide === 'bull'
                           ? '多单止盈 T1'
                           : '空单止盈 T1'
                         : 'Target 1 (T1)'}
@@ -2417,7 +2517,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                   <div className="plan-box entry">
                     <span className="plan-lbl">
                       {lang === 'zh'
-                        ? activePlanSide === 'bull'
+                        ? effPlanSide === 'bull'
                           ? '做多买入区'
                           : '开空入场区'
                         : 'Entry Zone'}
@@ -2429,7 +2529,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                   <div className="plan-box stop">
                     <span className="plan-lbl">
                       {lang === 'zh'
-                        ? activePlanSide === 'bull'
+                        ? effPlanSide === 'bull'
                           ? '多单止损'
                           : '空单止损'
                         : 'Stop Loss'}
@@ -2463,7 +2563,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                     <button
                       type="button"
                       className="pine-export-btn"
-                      onClick={() => onExportPine(activePlanSide)}
+                      onClick={() => onExportPine(effPlanSide)}
                     >
                       📐 {lang === 'zh' ? '导出 TV Pine 脚本' : 'Export TV Pine'}
                     </button>
@@ -2488,16 +2588,56 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         </div>
       )}
 
-      {/* MACD Sub-chart */}
+      {/* Sub-chart: OI (持仓量变化% · 挤空四象限) / MACD Toggle */}
       <div className="macd-wrap" style={{ display: layers.macd ? undefined : 'none' }}>
-        <div className="macd-label">
-          MACD 12 / 26 / 9
+        <div className="macd-label subchart-head">
+          {data?.meta.market === 'crypto' && derivData?.oi?.series?.length ? (
+            <div className="subchart-tabs">
+              <button
+                type="button"
+                className={subChartMode === 'oi' ? 'active' : ''}
+                onClick={() => {
+                  userToggledSubRef.current = true;
+                  setSubChartMode('oi');
+                }}
+              >
+                OI {lang === 'zh' ? '持仓变化%' : 'Δ%'}
+              </button>
+              <button
+                type="button"
+                className={subChartMode === 'macd' ? 'active' : ''}
+                onClick={() => {
+                  userToggledSubRef.current = true;
+                  setSubChartMode('macd');
+                }}
+              >
+                MACD
+              </button>
+            </div>
+          ) : (
+            <span>MACD 12 / 26 / 9</span>
+          )}
+          {subChartMode === 'oi' && derivData?.oi?.series?.length && (
+            <span className="oi-sub-legend">
+              <i className="dot-sq" />{lang === 'zh' ? '挤空' : 'Squeeze'}
+              <i className="dot-nl" />{lang === 'zh' ? '新多' : 'NewL'}
+              <i className="dot-ns" />{lang === 'zh' ? '新空' : 'NewS'}
+              <i className="dot-ll" />{lang === 'zh' ? '多平' : 'LiqL'}
+              {derivData.funding && (
+                <b className={derivData.funding.current_rate_pct >= 0 ? 'bull' : 'bear'}>
+                  {lang === 'zh' ? '费率 ' : 'F '}
+                  {derivData.funding.current_rate_pct >= 0 ? '+' : ''}
+                  {derivData.funding.current_rate_pct.toFixed(4)}%
+                </b>
+              )}
+            </span>
+          )}
           {onToggleLayer && (
             <button
               type="button"
               className="macd-close-x"
               onClick={() => onToggleLayer('macd')}
-              title={lang === 'zh' ? '隐藏 MACD 副图' : 'Hide MACD'}
+              title={lang === 'zh' ? '隐藏副图' : 'Hide Sub-chart'}
             >
               ×
             </button>

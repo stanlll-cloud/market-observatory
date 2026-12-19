@@ -384,14 +384,22 @@ def compute_dual_ma(
         trend = "pullback"
         label_zh = "多头回踩 · 关注慢线"
         label_en = "Testing Slow MA"
-    elif f_last < s_last and last_price <= f_last * (1.0 + max(0.002, atr_pct / 100.0 * 0.15)):
-        trend = "bearish"
-        label_zh = "大势锁死 · 空头排列"
-        label_en = "Bearish Lock · Stay Flat"
-    else:
+    elif f_last < s_last and -pullback_thr <= dist_fast_pct <= pullback_thr:
+        trend = "rebound_short"
+        label_zh = "空头反抽 · 快线空点"
+        label_en = "Bearish Pullback Short"
+    elif f_last < s_last and dist_fast_pct < -overext_thr:
+        trend = "oversold"
+        label_zh = "空头超跌 · 勿追空"
+        label_en = "Oversold · No Short Chase"
+    elif f_last < s_last and dist_fast_pct > pullback_thr:
         trend = "rebound"
-        label_zh = "空头反抽 · 承压观望"
+        label_zh = "空头反抽 · 越过快线"
         label_en = "Bearish Rebound"
+    else:
+        trend = "bearish"
+        label_zh = "空头排列 · 顺势偏空"
+        label_en = "Bearish Alignment"
 
     return {
         "ma_type": ma_type.lower(),
@@ -692,60 +700,55 @@ def detect_consolidation_regime(
     if ma_trend == "tangled" or spread < tangled_thr:
         return {
             "state": "tangled",
-            "title_zh": "⚠️ 麻绳缠绕震荡",
+            "title_zh": "麻绳缠绕震荡",
             "title_en": "Tangled Chop",
-            "desc_zh": f"黄蓝均线粘合（剪刀差 {dual_ma['spread_pct']:+.2f}%），近7根振幅 {cur_range_pct}%，无方向洗盘，注意等待方向确认！",
-            "desc_en": f"MAs tangled ({dual_ma['spread_pct']:+.2f}%); wait for direction.",
+            "desc_zh": f"黄蓝均线粘合（剪刀差 {dual_ma['spread_pct']:+.2f}%），近7根振幅 {cur_range_pct}%",
+            "desc_en": f"MAs tangled ({dual_ma['spread_pct']:+.2f}%), 7-bar range {cur_range_pct}%",
             "range_pct": cur_range_pct,
-            "markers": markers[-6:],
+            "markers": markers[-1:],
         }
 
-    if ma_trend in ("bearish", "rebound") and cur_range_pct <= cur_chop_thr:
+    if ma_trend in ("bearish", "rebound", "rebound_short", "oversold") and cur_range_pct <= cur_chop_thr:
         return {
             "state": "bear_chop",
-            "title_zh": "⚠️ 压力震荡（下跌中继）",
+            "title_zh": "压力震荡（下跌中继形态）",
             "title_en": "Bearish Consolidation",
-            "desc_zh": f"被压在黄/蓝均线下方窄幅横盘（近7根振幅 {cur_range_pct}%），属于空头换手蓄力，谨防随时向下加速砸盘！",
-            "desc_en": f"Tight chop below MAs ({cur_range_pct}%); watch for breakdown.",
+            "desc_zh": f"价格位于均线下方窄幅横盘（近7根振幅 {cur_range_pct}%）",
+            "desc_en": f"Tight chop below MAs (7-bar range {cur_range_pct}%)",
             "range_pct": cur_range_pct,
-            "markers": markers[-6:],
+            "markers": markers[-1:],
         }
 
     if ma_trend in ("pullback_buy", "bullish", "pullback") and cur_range_pct <= cur_chop_thr:
         return {
             "state": "bull_chop",
-            "title_zh": "✅ 支撑蓄势震荡",
+            "title_zh": "支撑蓄势震荡",
             "title_en": "Bullish Consolidation",
-            "desc_zh": f"均线多头排列且在黄线附近窄幅蓄势（振幅 {cur_range_pct}%），留意回踩企稳后的向上突破机会！",
-            "desc_en": f"Tight consolidation above MA support ({cur_range_pct}%).",
+            "desc_zh": f"均线多头排列且窄幅整理（近7根振幅 {cur_range_pct}%）",
+            "desc_en": f"Tight consolidation above MA support (7-bar range {cur_range_pct}%)",
             "range_pct": cur_range_pct,
-            "markers": markers[-6:],
+            "markers": markers[-1:],
         }
 
-    if ma_trend in ("bearish", "rebound"):
-        bear_desc = (
-            f"空头趋势展开中（近7根振幅 {cur_range_pct}%），现货/3x ETF 请持现金观望勿抄底；期权仅等反抽黄线受阻买 Put。"
-            if market == "us"
-            else f"空头趋势展开中（近7根振幅 {cur_range_pct}%），勿盲目抄底，只等反抽黄线受阻做空/买Put。"
-        )
+    if ma_trend in ("bearish", "rebound", "rebound_short", "oversold"):
         return {
             "state": "bear_trend",
-            "title_zh": "🔻 空头单边下行",
-            "title_en": "Bearish Trend",
-            "desc_zh": bear_desc,
-            "desc_en": f"Downtrend active ({cur_range_pct}%); do not catch falling knives.",
+            "title_zh": "空头均线形态",
+            "title_en": "Bearish Structure",
+            "desc_zh": f"黄线在蓝线下方（剪刀差 {dual_ma['spread_pct']:+.2f}%），近7根振幅 {cur_range_pct}%",
+            "desc_en": f"Fast MA below Slow MA ({dual_ma['spread_pct']:+.2f}%), 7-bar range {cur_range_pct}%",
             "range_pct": cur_range_pct,
-            "markers": markers[-6:],
+            "markers": markers[-1:],
         }
 
     return {
         "state": "bull_trend",
-        "title_zh": "🚀 多头趋势展开",
-        "title_en": "Bullish Trend",
-        "desc_zh": f"多头趋势运行中（近7根振幅 {cur_range_pct}%），黄线在蓝线上方，顺势持有/回踩黄线低多。",
-        "desc_en": f"Uptrend active ({cur_range_pct}%); buy pullbacks to fast MA.",
+        "title_zh": "多头均线形态",
+        "title_en": "Bullish Structure",
+        "desc_zh": f"黄线在蓝线上方（剪刀差 {dual_ma['spread_pct']:+.2f}%），近7根振幅 {cur_range_pct}%",
+        "desc_en": f"Fast MA above Slow MA ({dual_ma['spread_pct']:+.2f}%), 7-bar range {cur_range_pct}%",
         "range_pct": cur_range_pct,
-        "markers": markers[-6:],
+        "markers": markers[-1:],
     }
 
 
@@ -1067,18 +1070,16 @@ def evaluate_plan_risk_gate(
     order = {"NO_GO": 0, "GO_SMALLER": 1, "GO": 2}
     verdict = "GO"
     size_factor = 1.0
-    reasons_zh: List[str] = []
-    reasons_en: List[str] = []
+    reason_items: List[tuple] = []  # (severity_order, rz, re)
 
     def downgrade(target: str, factor: float, rz: str, re: str) -> None:
         nonlocal verdict, size_factor
-        if order[target] < order[verdict]:
+        sev = order[target]
+        if sev < order[verdict]:
             verdict = target
         size_factor = min(size_factor, factor)
-        if rz not in reasons_zh:
-            reasons_zh.append(rz)
-        if re not in reasons_en:
-            reasons_en.append(re)
+        if not any(item[1] == rz for item in reason_items):
+            reason_items.append((sev, rz, re))
 
     entry_mid = (entry_low + entry_high) / 2.0
     risk_dist = abs(entry_mid - stop_loss)
@@ -1103,7 +1104,7 @@ def evaluate_plan_risk_gate(
 
     # 3. Trend & HTF alignment
     if side == "bull":
-        if ma_trend in ("bearish", "rebound"):
+        if ma_trend in ("bearish", "rebound", "rebound_short", "oversold"):
             downgrade("NO_GO", 0.0, "20/60 空头排列 · 禁逆势抄底", "20/60 bearish · do not catch falling knife")
         elif ma_trend == "tangled":
             downgrade("GO_SMALLER", 0.5, "均线缠绕震荡 · 仅限轻仓", "MAs tangled · cut size 50%")
@@ -1112,11 +1113,11 @@ def evaluate_plan_risk_gate(
             iv_en = str(htf_lock.get("interval", "HTF")).upper()
             downgrade("NO_GO", 0.0, f"{iv_zh}大势未解锁 · 别追多", f"{iv_en} locked · no long")
     else:
-        if ma_trend in ("bullish", "pullback_buy"):
+        if ma_trend in ("bullish", "pullback_buy", "overextended"):
             downgrade("NO_GO", 0.0, "20/60 多头排列 · 禁逆势摸顶", "20/60 bullish · do not short uptrend")
         elif ma_trend == "tangled":
             downgrade("GO_SMALLER", 0.5, "均线缠绕震荡 · 仅限轻仓", "MAs tangled · cut size 50%")
-        if htf_lock and (not htf_lock.get("locked")) and htf_lock.get("trend") in ("bullish", "pullback_buy"):
+        if htf_lock and (not htf_lock.get("locked")) and htf_lock.get("trend") in ("bullish", "pullback_buy", "overextended"):
             iv_zh = htf_lock.get("interval_zh", "大周期")
             iv_en = str(htf_lock.get("interval", "HTF")).upper()
             downgrade("GO_SMALLER", 0.5, f"{iv_zh}偏多 · 做空仅限轻仓", f"{iv_en} bullish · size down short")
@@ -1151,6 +1152,11 @@ def evaluate_plan_risk_gate(
         "NO_GO": ("别追", "NO-GO"),
     }
     label_zh, label_en = labels[verdict]
+
+    # Sort strictly by severity so summary_zh / reasons_zh[0] always shows the most severe block/warning
+    reason_items.sort(key=lambda item: item[0])
+    reasons_zh = [item[1] for item in reason_items]
+    reasons_en = [item[2] for item in reason_items]
 
     if not reasons_zh:
         summary_zh = f"顺势 · 赔率 {rr_t1}:1 · 止损 {stop_atr} ATR 合格"
@@ -1482,7 +1488,7 @@ def _build_buy_advice(
         score += 15
         reasons_zh.append(f"{ma_name} 回踩测试慢线 ({slow_v}) 支撑，有效守住再考虑分批")
         reasons_en.append(f"{ma_name} testing slow MA ({slow_v}) support")
-    elif ma_trend == "rebound":
+    elif ma_trend in ("rebound", "rebound_short"):
         score -= 25
         reasons_zh.append(f"{ma_name} 处于空头大势锁下的反抽，任何反弹一律不追")
         reasons_en.append(f"{ma_name} bearish lock rebound; do not chase")
@@ -1547,7 +1553,7 @@ def _build_buy_advice(
     if crash_lock:
         action, action_zh, action_en = "AVOID", "暴跌熔断 · 禁接飞刀", "CRASH LOCK · NO KNIFE"
         pos_zh, pos_en = "建议 0% 空仓冷却（触发暴跌熔断锁，等右侧止跌放量阳线）", "0% Cash (Crash Breaker Cooldown)"
-    elif ma_trend in ("bearish", "rebound"):
+    elif ma_trend in ("bearish", "rebound", "rebound_short", "oversold"):
         action, action_zh, action_en = "AVOID", "大势锁死 · 空仓", "BEAR LOCK · FLAT"
         pos_zh, pos_en = "建议 0% 空仓观望（绝不逆势抄底）", "0% Cash (Strict Trend Lock)"
     elif ma_trend == "tangled":
@@ -2353,6 +2359,300 @@ def compute_ma_backtest(
     }
 
 
+def build_unified_decision(
+    candles: List[Dict[str, Any]],
+    interval: str,
+    dual_ma: Dict[str, Any],
+    htf_lock: Dict[str, Any] | None,
+    plans: Dict[str, Any] | None,
+    buy_advice: Dict[str, Any] | None,
+    bull_pct: int,
+    daily_ma200: float | None = None,
+    htf_tangled_mode: str = "wait",
+) -> Dict[str, Any]:
+    """
+    唯一统一决策树 (Layer 0 -> Layer 5)：
+    Layer 0 暴跌熔断 -> Layer 1 大一级周期方向权限 -> Layer 2 本周期时机 ->
+    Layer 3 风控闸门(最严原因优先) -> Layer 4 仓位系数(含日线 MA200 宏观半仓过滤) -> Layer 5 置信度(仅展示)。
+    """
+    cur_prof = get_timeframe_profile(interval)
+    cur_tf_zh = cur_prof["interval_zh"]
+    cur_trend = (dual_ma or {}).get("trend") or "tangled"
+    htf_tf = (htf_lock or {}).get("interval") or interval
+    htf_tf_zh = (htf_lock or {}).get("interval_zh") or get_timeframe_profile(htf_tf)["interval_zh"]
+    htf_trend = (htf_lock or {}).get("trend") or cur_trend
+
+    # Layer 0: 暴跌熔断
+    crash_lock = bool((buy_advice or {}).get("crash_lock"))
+
+    # Layer 1: 方向权限 (只读大一级周期 dual_ma.trend)
+    rebound_only_short = False
+    if htf_trend in ("bullish", "pullback_buy", "pullback", "overextended"):
+        permission = "LONG_ONLY"
+        perm_zh = f"{htf_tf_zh}偏多（{htf_trend}）→ 只做多"
+    elif htf_trend == "rebound":
+        permission = "SHORT_ONLY"
+        rebound_only_short = True
+        perm_zh = f"{htf_tf_zh}空头反抽（rebound）→ 只等反抽受阻做空"
+    elif htf_trend in ("bearish", "rebound_short", "oversold"):
+        permission = "SHORT_ONLY"
+        perm_zh = f"{htf_tf_zh}空头排列（{htf_trend}）→ 只做空"
+    elif htf_trend == "tangled":
+        if htf_tangled_mode == "both_small":
+            permission = "BOTH_SMALL"
+            perm_zh = f"{htf_tf_zh}均线粘合 → 双向仅限轻仓"
+        else:
+            permission = "NONE"
+            perm_zh = f"{htf_tf_zh}均线粘合 → 无方向观望"
+    else:
+        permission = "NONE"
+        perm_zh = f"{htf_tf_zh}数据不足 → 观望"
+
+    if crash_lock:
+        if permission == "LONG_ONLY":
+            permission = "NONE"
+            perm_zh = f"{perm_zh}，但暴跌熔断已移除做多权限"
+        elif permission == "BOTH_SMALL":
+            permission = "SHORT_ONLY"
+            perm_zh = f"{perm_zh}，暴跌熔断已移除做多权限"
+
+    # Layer 2: 本周期时机 (严格在 permission 内寻找)
+    plan_side: str | None = None
+    action = "WAIT"
+    timing_zh = ""
+    timing_status = "warn"
+    cur_label = (dual_ma or {}).get("trend_label_zh") or cur_trend
+
+    if permission == "LONG_ONLY":
+        plan_side = "bull"
+        if cur_trend == "pullback_buy":
+            action = "ENTER_LONG"
+            timing_zh = f"{cur_tf_zh}回踩快线买点"
+            timing_status = "ok"
+        elif cur_trend == "bullish":
+            action = "HOLD_LONG"
+            timing_zh = f"{cur_tf_zh}多头延续 · 持多不追高"
+            timing_status = "ok"
+        elif cur_trend == "overextended":
+            action = "WAIT"
+            timing_zh = f"{cur_tf_zh}乖离过大 · 勿追高"
+            timing_status = "warn"
+        else:
+            action = "WAIT"
+            timing_zh = f"{cur_tf_zh}{cur_label} · 等待回踩快线"
+            timing_status = "warn"
+    elif permission == "SHORT_ONLY":
+        plan_side = "bear"
+        if cur_trend == "rebound_short":
+            action = "ENTER_SHORT"
+            timing_zh = f"{cur_tf_zh}反抽快线受阻空点"
+            timing_status = "ok"
+        elif cur_trend == "bearish":
+            if rebound_only_short:
+                action = "WAIT"
+                timing_zh = f"{htf_tf_zh}反抽中 · 仅等{cur_tf_zh}反抽受阻空"
+                timing_status = "warn"
+            else:
+                action = "HOLD_SHORT"
+                timing_zh = f"{cur_tf_zh}空头延续 · 持空不追跌"
+                timing_status = "ok"
+        elif cur_trend == "oversold":
+            action = "WAIT"
+            timing_zh = f"{cur_tf_zh}空头超跌 · 勿追空"
+            timing_status = "warn"
+        else:
+            action = "WAIT"
+            timing_zh = f"{cur_tf_zh}{cur_label} · 等待反抽受阻"
+            timing_status = "warn"
+    elif permission == "BOTH_SMALL":
+        if cur_trend == "pullback_buy":
+            plan_side = "bull"
+            action = "ENTER_LONG"
+            timing_zh = f"{cur_tf_zh}回踩快线（轻仓试多）"
+            timing_status = "ok"
+        elif cur_trend == "rebound_short":
+            plan_side = "bear"
+            action = "ENTER_SHORT"
+            timing_zh = f"{cur_tf_zh}反抽快线（轻仓试空）"
+            timing_status = "ok"
+        else:
+            plan_side = None
+            action = "WAIT"
+            timing_zh = f"{cur_tf_zh}{cur_label} · 观望等突破"
+            timing_status = "block"
+    else:
+        plan_side = None
+        action = "WAIT"
+        timing_zh = "暴跌熔断 · 禁止接多" if crash_lock else f"{htf_tf_zh}无明确方向 · 空仓等待"
+        timing_status = "block"
+
+    # Layer 3: 风控闸门 (仅评估被允许并选中的计划)
+    sel_plan = None
+    if plan_side and plans:
+        sel_plan = plans.get("bull_plan" if plan_side == "bull" else "bear_plan")
+    if sel_plan:
+        rg = sel_plan.get("risk_gate") or {}
+        risk_gate = str(rg.get("verdict") or "GO")
+        rg_reason_zh = str(rg.get("summary_zh") or "风控合格")
+        rg_reason_en = str(rg.get("summary_en") or "Risk checks passed")
+        rg_blocked_enter = False
+        if action in ("ENTER_LONG", "ENTER_SHORT") and risk_gate == "NO_GO":
+            action = "WAIT"
+            rg_blocked_enter = True
+    else:
+        risk_gate = "NO_GO"
+        rg_reason_zh = "当前无允许执行方向"
+        rg_reason_en = "No permitted trade direction"
+        rg_blocked_enter = False
+
+    # Layer 4: 仓位系数 (base × BOTH_SMALL × 日线 MA200 宏观过滤)
+    base_mult = 1.0 if risk_gate == "GO" else (0.5 if risk_gate == "GO_SMALLER" else 0.0)
+    mult = base_mult
+    if permission == "BOTH_SMALL":
+        mult *= 0.5
+
+    last_price = float(candles[-1]["close"]) if candles else 0.0
+    macro_adverse = False
+    if daily_ma200 and daily_ma200 > 0 and last_price > 0 and plan_side:
+        if plan_side == "bull" and last_price < daily_ma200:
+            macro_adverse = True
+            mult *= 0.5
+            macro_note_zh = f"逆宏观：现价低于日线 MA200 ({daily_ma200:,.2f}) → 仓位×0.5"
+        elif plan_side == "bear" and last_price > daily_ma200:
+            macro_adverse = True
+            mult *= 0.5
+            macro_note_zh = f"逆宏观：现价高于日线 MA200 ({daily_ma200:,.2f}) → 仓位×0.5"
+        else:
+            macro_note_zh = f"顺宏观：与日线 MA200 ({daily_ma200:,.2f}) 同向 → 仓位×1.0"
+    elif daily_ma200 and daily_ma200 > 0:
+        macro_note_zh = f"日线 MA200 ({daily_ma200:,.2f}) · 无入场方向"
+    else:
+        macro_note_zh = "日线 MA200 样本不足 → 仓位×1.0"
+
+    preview_size_mult = round(mult, 2)
+    size_mult = 0.0 if action == "WAIT" else preview_size_mult
+
+    stop_dist_pct = 0.0
+    if sel_plan:
+        em = (float(sel_plan.get("entry_low") or 0) + float(sel_plan.get("entry_high") or 0)) / 2.0
+        sl = float(sel_plan.get("stop_loss") or 0)
+        if em > 0 and sl > 0:
+            stop_dist_pct = round(max(0.8, min(25.0, abs(em - sl) / em * 100.0)), 2)
+    risk_parity_pct = (
+        0.0
+        if size_mult <= 0 or stop_dist_pct <= 0
+        else round(min(25.0, (1.5 / max(stop_dist_pct / 100.0, 0.015)) * size_mult), 1)
+    )
+
+    # Layer 5: 置信度 (仅展示与排序，不改方向)
+    confidence = int((buy_advice or {}).get("confidence") or 50)
+
+    # 统一唯一结论 headline_zh & 最关键原因 reason_zh
+    if crash_lock:
+        headline_zh = "暴跌熔断·禁止接多"
+        headline_en = "Crash Lock · No Longs"
+        reason_zh = "触发剧烈急跌熔断保护，禁止一切左侧接多"
+        reason_en = "Crash breaker active; long entries disabled"
+    elif action == "ENTER_LONG":
+        headline_zh = f"做多入场：{htf_tf_zh}偏多 + {cur_tf_zh}回踩快线（仓位×{size_mult:g}）"
+        headline_en = f"ENTER LONG · {htf_tf_zh} bull + {cur_tf_zh} pullback (×{size_mult:g})"
+        reason_zh = rg_reason_zh if risk_gate != "GO" else timing_zh
+        reason_en = rg_reason_en if risk_gate != "GO" else f"{interval.upper()} pullback to fast MA"
+    elif action == "ENTER_SHORT":
+        headline_zh = f"做空入场：{htf_tf_zh}偏空 + {cur_tf_zh}反抽受阻（仓位×{size_mult:g}）"
+        headline_en = f"ENTER SHORT · {htf_tf_zh} bear + {cur_tf_zh} rebound (×{size_mult:g})"
+        reason_zh = rg_reason_zh if risk_gate != "GO" else timing_zh
+        reason_en = rg_reason_en if risk_gate != "GO" else f"{interval.upper()} short at fast MA"
+    elif action == "HOLD_LONG":
+        headline_zh = f"持多观望：{htf_tf_zh}偏多，{cur_tf_zh}已展开不追高、等回踩"
+        headline_en = f"HOLD LONG · Wait {interval.upper()} pullback"
+        reason_zh = rg_reason_zh if risk_gate != "GO" else timing_zh
+        reason_en = rg_reason_en if risk_gate != "GO" else "Trend active; do not chase highs"
+    elif action == "HOLD_SHORT":
+        headline_zh = f"持空观望：{htf_tf_zh}偏空，{cur_tf_zh}已展开不追空、等反抽"
+        headline_en = f"HOLD SHORT · Wait {interval.upper()} rebound"
+        reason_zh = rg_reason_zh if risk_gate != "GO" else timing_zh
+        reason_en = rg_reason_en if risk_gate != "GO" else "Downtrend active; do not chase lows"
+    else:
+        if permission == "SHORT_ONLY":
+            if rebound_only_short:
+                headline_zh = f"观望：{htf_tf_zh}空头反抽中，只等{cur_tf_zh}反抽受阻再做空，不做多"
+                headline_en = f"WAIT · {htf_tf.upper()} rebound, short-only on {interval.upper()} rejection"
+            else:
+                headline_zh = f"观望：{htf_tf_zh}空头排列，只等{cur_tf_zh}反抽快线做空，不做多"
+                headline_en = f"WAIT · {htf_tf.upper()} bear, wait {interval.upper()} rebound to short"
+        elif permission == "LONG_ONLY":
+            headline_zh = f"观望：{htf_tf_zh}多头排列，等{cur_tf_zh}回踩快线再做多，不做空"
+            headline_en = f"WAIT · {htf_tf.upper()} bull, wait {interval.upper()} pullback to long"
+        else:
+            headline_zh = f"观望：{htf_tf_zh}均线粘合无方向，空仓等待突破"
+            headline_en = f"WAIT · {htf_tf.upper()} tangled, stay flat"
+        reason_zh = rg_reason_zh if (rg_blocked_enter or risk_gate == "NO_GO") else timing_zh
+        reason_en = rg_reason_en if (rg_blocked_enter or risk_gate == "NO_GO") else f"Awaiting {interval.upper()} trigger"
+
+    plan_status = "none" if plan_side is None else ("active" if action != "WAIT" else "preview")
+
+    trace = [
+        {
+            "step": "熔断",
+            "tf": interval.upper(),
+            "tf_zh": cur_tf_zh,
+            "status": "block" if crash_lock else "ok",
+            "result": "触发暴跌熔断·禁止接多" if crash_lock else "未触发",
+        },
+        {
+            "step": "方向权限",
+            "tf": htf_tf.upper(),
+            "tf_zh": htf_tf_zh,
+            "status": "block" if permission == "NONE" else ("warn" if (rebound_only_short or permission == "BOTH_SMALL") else "ok"),
+            "result": perm_zh,
+        },
+        {
+            "step": "本周期时机",
+            "tf": interval.upper(),
+            "tf_zh": cur_tf_zh,
+            "status": timing_status,
+            "result": timing_zh,
+        },
+        {
+            "step": "风控闸门",
+            "tf": interval.upper(),
+            "tf_zh": cur_tf_zh,
+            "status": "ok" if risk_gate == "GO" else ("warn" if risk_gate == "GO_SMALLER" else "block"),
+            "result": f"{'可做' if risk_gate == 'GO' else ('轻仓' if risk_gate == 'GO_SMALLER' else '别追')} · {rg_reason_zh}",
+        },
+        {
+            "step": "宏观仓位",
+            "tf": "1D",
+            "tf_zh": "日线",
+            "status": "warn" if macro_adverse else "ok",
+            "result": macro_note_zh,
+        },
+    ]
+
+    return {
+        "permission": permission,
+        "action": action,
+        "plan_side": plan_side,
+        "plan_status": plan_status,
+        "risk_gate": risk_gate,
+        "size_mult": size_mult,
+        "preview_size_mult": preview_size_mult,
+        "risk_parity_pct": risk_parity_pct,
+        "stop_dist_pct": stop_dist_pct,
+        "confidence": confidence,
+        "bull_pct": int(bull_pct),
+        "daily_ma200": round(daily_ma200, 4) if (daily_ma200 and daily_ma200 > 0) else 0.0,
+        "macro_adverse": macro_adverse,
+        "rebound_only_short": rebound_only_short,
+        "headline_zh": headline_zh,
+        "headline_en": headline_en,
+        "reason_zh": reason_zh,
+        "reason_en": reason_en,
+        "trace": trace,
+    }
+
+
 def analyze_structure(
     candles: List[Dict[str, Any]],
     ma_type: str = "ema",
@@ -2400,6 +2700,7 @@ def analyze_structure(
             "similar_samples": {"count": 0, "up_pct": 33, "flat_pct": 34, "down_pct": 33, "horizon": 12},
             "direction_scorecard": None,
             "ma_backtest": None,
+            "decision": None,
         }
 
     macd = compute_macd(candles)
@@ -2518,4 +2819,14 @@ def analyze_structure(
         "similar_samples": similar,
         "direction_scorecard": direction_scorecard,
         "ma_backtest": ma_backtest,
+        "decision": build_unified_decision(
+            candles=candles,
+            interval=interval,
+            dual_ma=dual_ma,
+            htf_lock=None,
+            plans=plans,
+            buy_advice=buy_advice,
+            bull_pct=bull_pct,
+            daily_ma200=None,
+        ),
     }
