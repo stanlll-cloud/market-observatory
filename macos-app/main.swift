@@ -1,7 +1,8 @@
 import Cocoa
 import WebKit
 
-private let DEFAULT_SERVER = "http://127.0.0.1:8766"
+private let DEFAULT_SERVER = "https://desk.luts-maker.uk"
+private let LOCAL_SERVER = "http://127.0.0.1:8766"
 private let SERVER_KEY = "obs_selected_server_pub"
 private let CUSTOM_SERVER_KEY = "obs_custom_server"
 private let ZOOM_KEY = "obs_mac_page_zoom"
@@ -25,10 +26,11 @@ final class ObservatoryAppDelegate: NSObject, NSApplicationDelegate, WKNavigatio
 
     private func currentServerNodes() -> [ServerNode] {
         var nodes = [
-            ServerNode(title: "💻 本地独立引擎 (127.0.0.1:8766)", url: DEFAULT_SERVER)
+            ServerNode(title: "🚀 AWS 东京主节点 (desk.luts-maker.uk)", url: DEFAULT_SERVER),
+            ServerNode(title: "💻 本地独立引擎 (127.0.0.1:8766)", url: LOCAL_SERVER)
         ]
         let custom = customServerURL
-        if !custom.isEmpty && custom != DEFAULT_SERVER {
+        if !custom.isEmpty && custom != DEFAULT_SERVER && custom != LOCAL_SERVER {
             nodes.append(ServerNode(title: "🌐 自定义线路 (\(custom))", url: custom))
         }
         return nodes
@@ -36,7 +38,10 @@ final class ObservatoryAppDelegate: NSObject, NSApplicationDelegate, WKNavigatio
 
     private var currentBaseURL: String {
         let saved = (UserDefaults.standard.string(forKey: SERVER_KEY) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return saved.isEmpty ? DEFAULT_SERVER : saved
+        if saved.isEmpty || saved.contains("188.239.19.0") || saved.contains("trycloudflare.com") {
+            return DEFAULT_SERVER
+        }
+        return saved
     }
 
     private var currentZoom: CGFloat {
@@ -413,7 +418,7 @@ final class ObservatoryAppDelegate: NSObject, NSApplicationDelegate, WKNavigatio
         alert.addButton(withTitle: "连接并使用")
         alert.addButton(withTitle: "取消")
         let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
-        input.placeholderString = "http://127.0.0.1:8766"
+        input.placeholderString = "https://desk.luts-maker.uk"
         input.stringValue = customServerURL.isEmpty ? currentBaseURL : customServerURL
         alert.accessoryView = input
         if alert.runModal() == .alertFirstButtonReturn {
