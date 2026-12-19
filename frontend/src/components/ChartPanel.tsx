@@ -268,6 +268,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   const prevLayersKeyRef = useRef<string>('');
   const prevPlanSideRef = useRef<string>('');
   const prevCompareRef = useRef<string>('');
+  const isRebuildingRef = useRef<boolean>(false);
+  const activePaneRef = useRef<'main' | 'sub'>('main');
 
   const ohlcTimeRef = useRef<HTMLSpanElement>(null);
   const ohlcOpenRef = useRef<HTMLElement>(null);
@@ -421,6 +423,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         timeVisible: true,
         secondsVisible: false,
         rightOffset: 16,
+        minBarSpacing: 1.5,
         tickMarkFormatter: fmtTickMark,
       },
     });
@@ -469,19 +472,39 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
     });
 
-    // Sync time scales
-    let syncing = false;
+    // Sync time scales with pane-ownership & rebuild guard (prevents clamped sub-chart echoing back to main chart)
+    const mainEl = mainContainerRef.current;
+    const macdEl = macdContainerRef.current;
+    const setMainActive = () => {
+      activePaneRef.current = 'main';
+    };
+    const setSubActive = () => {
+      activePaneRef.current = 'sub';
+    };
+    mainEl.addEventListener('pointerenter', setMainActive, { passive: true });
+    mainEl.addEventListener('pointerdown', setMainActive, { capture: true, passive: true });
+    mainEl.addEventListener('wheel', setMainActive, { capture: true, passive: true });
+    mainEl.addEventListener('touchstart', setMainActive, { capture: true, passive: true });
+    macdEl.addEventListener('pointerenter', setSubActive, { passive: true });
+    macdEl.addEventListener('pointerdown', setSubActive, { capture: true, passive: true });
+    macdEl.addEventListener('wheel', setSubActive, { capture: true, passive: true });
+    macdEl.addEventListener('touchstart', setSubActive, { capture: true, passive: true });
+
     mainChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
-      if (syncing || !range) return;
-      syncing = true;
-      macdChart.timeScale().setVisibleLogicalRange(range);
-      syncing = false;
+      if (isRebuildingRef.current || !range || activePaneRef.current === 'sub') return;
+      try {
+        macdChart.timeScale().setVisibleLogicalRange(range);
+      } catch {
+        // ignore transient range errors
+      }
     });
     macdChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
-      if (syncing || !range) return;
-      syncing = true;
-      mainChart.timeScale().setVisibleLogicalRange(range);
-      syncing = false;
+      if (isRebuildingRef.current || !range || activePaneRef.current !== 'sub') return;
+      try {
+        mainChart.timeScale().setVisibleLogicalRange(range);
+      } catch {
+        // ignore transient range errors
+      }
     });
 
     const ro = new ResizeObserver(() => {
@@ -506,10 +529,18 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         });
       }
     });
-    ro.observe(mainContainerRef.current);
-    ro.observe(macdContainerRef.current);
+    ro.observe(mainEl);
+    ro.observe(macdEl);
 
     return () => {
+      mainEl.removeEventListener('pointerenter', setMainActive);
+      mainEl.removeEventListener('pointerdown', setMainActive, { capture: true });
+      mainEl.removeEventListener('wheel', setMainActive, { capture: true });
+      mainEl.removeEventListener('touchstart', setMainActive, { capture: true });
+      macdEl.removeEventListener('pointerenter', setSubActive);
+      macdEl.removeEventListener('pointerdown', setSubActive, { capture: true });
+      macdEl.removeEventListener('wheel', setSubActive, { capture: true });
+      macdEl.removeEventListener('touchstart', setSubActive, { capture: true });
       ro.disconnect();
       mainChart.remove();
       macdChart.remove();
@@ -595,6 +626,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         }
       }
     };
+    isRebuildingRef.current = true;
+    try {
     alertLinesRef.current = [];
     clearChart(mainChart);
     clearChart(macdChart);
@@ -1184,7 +1217,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       });
     }
 
-    // 7. Sub-chart: OI (持仓量变化% · 挤空四象限着色) or MACD
+    // 7. Sub-chart: OI (持仓量变化% · 挤空四象限着色) or MACD — always aligned 1:1 with data.candles timestamps
+    const candlesList = data.candles;
     if (subChartMode === 'oi' && derivData?.oi?.series?.length) {
       const quadColor: Record<string, string> = {
         short_covering: 'rgba(245, 158, 11, 0.85)',
@@ -1193,18 +1227,53 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         long_liq: 'rgba(13, 148, 136, 0.72)',
         neutral: 'rgba(148, 163, 184, 0.55)',
       };
+      const stepSec = INTERVAL_STEP_SEC[interval] || 3600;
+      const oiSorted = [...derivData.oi.series].sort((a, b) => a.time - b.time);
+      const oiByIdx = new Map<number, { oi_delta_pct: number; quadrant: string }>();
+      let cPtr = 0;
+      for (const p of oiSorted) {
+        while (cPtr + 1 < candlesList.length && candlesList[cPtr + 1].time <= p.time) {
+          cPtr++;
+        }
+        const cTime = candlesList[cPtr].time;
+        const nextBound =
+          cPtr === candlesList.length - 1 ? cTime + stepSec * 1.5 : candlesList[cPtr + 1].time;
+        if (p.time >= cTime && p.time < nextBound) {
+          const prev = oiByIdx.get(cPtr);
+          if (prev) {
+            oiByIdx.set(cPtr, {
+              oi_delta_pct: Number((prev.oi_delta_pct + p.oi_delta_pct).toFixed(4)),
+              quadrant: p.quadrant,
+            });
+          } else {
+            oiByIdx.set(cPtr, { oi_delta_pct: p.oi_delta_pct, quadrant: p.quadrant });
+          }
+        }
+      }
+      const oiHistData: Array<
+        | { time: UTCTimestamp; value: number; color: string }
+        | { time: UTCTimestamp }
+      > = candlesList.map((c, idx) => {
+        const rec = oiByIdx.get(idx);
+        if (!rec) return { time: c.time as UTCTimestamp };
+        return {
+          time: c.time as UTCTimestamp,
+          value: rec.oi_delta_pct,
+          color: quadColor[rec.quadrant] || quadColor.neutral,
+        };
+      });
+      const zeroLineData: Array<
+        | { time: UTCTimestamp; value: number }
+        | { time: UTCTimestamp }
+      > = candlesList.map((c, idx) =>
+        oiByIdx.has(idx) ? { time: c.time as UTCTimestamp, value: 0 } : { time: c.time as UTCTimestamp }
+      );
       const oiHist = macdChart.addSeries(HistogramSeries, {
         priceLineVisible: false,
         lastValueVisible: false,
         priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
       });
-      oiHist.setData(
-        derivData.oi.series.map((p) => ({
-          time: p.time as UTCTimestamp,
-          value: p.oi_delta_pct,
-          color: quadColor[p.quadrant] || quadColor.neutral,
-        }))
-      );
+      oiHist.setData(oiHistData);
       const zeroLine = macdChart.addSeries(LineSeries, {
         color: 'rgba(148, 163, 184, 0.45)',
         lineWidth: 1,
@@ -1213,20 +1282,26 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         lastValueVisible: false,
         crosshairMarkerVisible: false,
       });
-      zeroLine.setData(
-        derivData.oi.series.map((p) => ({ time: p.time as UTCTimestamp, value: 0 }))
-      );
+      zeroLine.setData(zeroLineData);
     } else if (data.macd.length > 0) {
+      const macdByTime = new Map<number, (typeof data.macd)[number]>();
+      for (const m of data.macd) {
+        macdByTime.set(m.time, m);
+      }
       const histSeries = macdChart.addSeries(HistogramSeries, {
         priceLineVisible: false,
         lastValueVisible: false,
       });
       histSeries.setData(
-        data.macd.map((m) => ({
-          time: m.time as UTCTimestamp,
-          value: m.hist,
-          color: m.hist >= 0 ? 'rgba(217, 56, 41, 0.68)' : 'rgba(14, 143, 91, 0.68)',
-        }))
+        candlesList.map((c) => {
+          const m = macdByTime.get(c.time);
+          if (!m) return { time: c.time as UTCTimestamp };
+          return {
+            time: c.time as UTCTimestamp,
+            value: m.hist,
+            color: m.hist >= 0 ? 'rgba(217, 56, 41, 0.68)' : 'rgba(14, 143, 91, 0.68)',
+          };
+        })
       );
 
       const difSeries = macdChart.addSeries(LineSeries, {
@@ -1235,7 +1310,12 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         priceLineVisible: false,
         lastValueVisible: false,
       });
-      difSeries.setData(data.macd.map((m) => ({ time: m.time as UTCTimestamp, value: m.dif })));
+      difSeries.setData(
+        candlesList.map((c) => {
+          const m = macdByTime.get(c.time);
+          return m ? { time: c.time as UTCTimestamp, value: m.dif } : { time: c.time as UTCTimestamp };
+        })
+      );
 
       const deaSeries = macdChart.addSeries(LineSeries, {
         color: '#F05C00',
@@ -1243,7 +1323,19 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         priceLineVisible: false,
         lastValueVisible: false,
       });
-      deaSeries.setData(data.macd.map((m) => ({ time: m.time as UTCTimestamp, value: m.dea })));
+      deaSeries.setData(
+        candlesList.map((c) => {
+          const m = macdByTime.get(c.time);
+          return m ? { time: c.time as UTCTimestamp, value: m.dea } : { time: c.time as UTCTimestamp };
+        })
+      );
+    } else {
+      const spacerSeries = macdChart.addSeries(LineSeries, {
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      });
+      spacerSeries.setData(candlesList.map((c) => ({ time: c.time as UTCTimestamp })));
     }
 
     if (
@@ -1264,6 +1356,18 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       } else {
         mainChart.timeScale().fitContent();
       }
+    }
+    const syncedRange = mainChart.timeScale().getVisibleLogicalRange();
+    if (syncedRange) {
+      try {
+        macdChart.timeScale().setVisibleLogicalRange(syncedRange);
+      } catch {
+        // ignore transient range errors
+      }
+    }
+    activePaneRef.current = 'main';
+    } finally {
+      isRebuildingRef.current = false;
     }
   }, [data, interval, layers, activePlanSide, lang, compareCandles, compareSymbol, userPosition, derivData, subChartMode]);
 
@@ -1979,6 +2083,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   const handleResetView = () => {
     const mainChart = mainChartRef.current;
     if (!mainChart || !data?.candles.length) return;
+    activePaneRef.current = 'main';
     setActiveRangeKey(interval === '1w' && data.candles.length >= 250 ? '5y' : '');
     mainChart.priceScale('right').applyOptions({ autoScale: true });
     const defBars = getDefaultVisibleBars(interval);
@@ -2078,6 +2183,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     const mainChart = mainChartRef.current;
     const candles = data?.candles;
     if (!mainChart || !candles?.length) return;
+    activePaneRef.current = 'main';
     setActiveRangeKey(key);
     mainChart.priceScale('right').applyOptions({ autoScale: true });
     if (days === 'ALL') {
