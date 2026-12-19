@@ -799,7 +799,124 @@ export interface RadarResponse {
   ts: number;
 }
 
-export type ViewMode = 'workbench' | 'radar' | 'calendar' | 'etf_plan' | 'calculator';
+export type ViewMode = 'workbench' | 'radar' | 'calendar' | 'etf_plan' | 'calculator' | 'options_chain';
+
+export interface OptionsChainUnderlying {
+  symbol: string;
+  asset: string;
+  index_price: number;
+  contract_count: number;
+  expiry_count: number;
+}
+
+export interface OptionsChainExpiry {
+  code: string;
+  date: string;
+  expiry_ts: number;
+  dte_days: number;
+  dte_label_zh: string;
+  is_swing_sweet: boolean;
+}
+
+export type OptionsLiqGrade = 'good' | 'fair' | 'vacuum' | 'no_ask' | 'no_bid';
+export type OptionsTargetFit = 'within_t1' | 'within_t2' | 'beyond_t2' | 'none';
+
+export interface OptionsChainLeg {
+  symbol: string;
+  side: 'CALL' | 'PUT';
+  strike: number;
+  unit: number;
+  price_scale: number;
+  bid: number;
+  ask: number;
+  mark: number;
+  last: number;
+  bid_iv: number | null;
+  mark_iv: number | null;
+  ask_iv: number | null;
+  delta: number;
+  theta: number;
+  gamma: number;
+  vega: number;
+  volume: number;
+  amount: number;
+  oi_qty: number;
+  oi_usd: number;
+  spread_pct: number | null;
+  liq_grade: OptionsLiqGrade;
+  liq_label_zh: string;
+  entry_px: number;
+  breakeven: number;
+  be_move_pct: number | null;
+  daily_theta_usd: number;
+  theta_pct_of_ask: number | null;
+  is_itm: boolean;
+  is_golden_delta: boolean;
+  target_fit: OptionsTargetFit;
+}
+
+export interface OptionsChainRow {
+  strike: number;
+  call: OptionsChainLeg | null;
+  put: OptionsChainLeg | null;
+}
+
+export interface OptionsChainPick {
+  symbol: string;
+  side: 'CALL' | 'PUT';
+  strike: number;
+  entry_px: number;
+  mark_iv: number | null;
+  delta: number;
+  spread_pct: number | null;
+  liq_grade: OptionsLiqGrade;
+  breakeven: number;
+  be_move_pct: number | null;
+  daily_theta_usd: number;
+  theta_pct_of_ask: number | null;
+  target_fit: OptionsTargetFit;
+  oi_usd: number;
+}
+
+export interface OptionsChainDecision {
+  interval: string;
+  permission: 'LONG_ONLY' | 'SHORT_ONLY' | 'BOTH_SMALL' | 'NONE';
+  action: string;
+  recommended_side: 'CALL' | 'PUT' | 'BOTH' | 'WAIT';
+  headline_zh: string;
+  reason_zh: string;
+  size_mult: number;
+  confidence: number;
+  bull_t1: number;
+  bull_t2: number;
+  bear_t1: number;
+  bear_t2: number;
+}
+
+export interface OptionsChainResponse {
+  ok: boolean;
+  error?: string;
+  underlying: string;
+  asset: string;
+  spot_price: number;
+  expiry: OptionsChainExpiry | null;
+  underlyings: OptionsChainUnderlying[];
+  expiries: OptionsChainExpiry[];
+  atm_strike: number;
+  atm_iv: number | null;
+  max_pain: number;
+  total_call_oi_usd: number;
+  total_put_oi_usd: number;
+  pc_oi_ratio: number | null;
+  tradable_count: number;
+  vacuum_count: number;
+  vacuum_ratio_pct: number;
+  decision: OptionsChainDecision | null;
+  top_picks: OptionsChainPick[];
+  rows: OptionsChainRow[];
+  ts: number;
+  updated_at: string;
+}
 
 export interface EarningsWarning {
   symbol: string;

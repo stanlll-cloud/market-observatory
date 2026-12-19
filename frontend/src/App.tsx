@@ -17,6 +17,7 @@ import { RadarPage } from './components/RadarPage';
 import { CalendarPage } from './components/CalendarPage';
 import { EtfPlanPage } from './components/EtfPlanPage';
 import { CalculatorPage } from './components/CalculatorPage';
+import { OptionsChainPage } from './components/OptionsChainPage';
 import { LiquidationCard } from './components/LiquidationCard';
 import { DirectionScorecardCard } from './components/DirectionScorecardCard';
 import { MaBacktestCard } from './components/MaBacktestCard';
@@ -163,6 +164,7 @@ export function App() {
     if (v === 'radar') return 'radar';
     if (v === 'calendar') return 'calendar';
     if (v === 'etf_plan') return 'etf_plan';
+    if (v === 'options_chain') return 'options_chain';
     if (v === 'calculator') return 'calculator';
     return 'workbench';
   });
@@ -895,6 +897,7 @@ export function App() {
       if (mode === 'radar') url.searchParams.set('view', 'radar');
       else if (mode === 'calendar') url.searchParams.set('view', 'calendar');
       else if (mode === 'etf_plan') url.searchParams.set('view', 'etf_plan');
+      else if (mode === 'options_chain') url.searchParams.set('view', 'options_chain');
       else if (mode === 'calculator') url.searchParams.set('view', 'calculator');
       else url.searchParams.delete('view');
       window.history.replaceState({}, '', url.toString());
@@ -1640,6 +1643,14 @@ export function App() {
       },
       {
         kind: 'action',
+        id: 'act:options_chain',
+        title: '⛓️ 打开币安期权链（1:1 实时 T型报价 + 排雷）',
+        sub: '8 标的实时期权链、点差真空预警、双均线方向锁与回本/Theta 试算',
+        badge: '期权',
+        run: () => switchViewMode('options_chain'),
+      },
+      {
+        kind: 'action',
         id: 'act:calc',
         title: '🧮 打开合约仓位与加仓计算器',
         sub: '以损定量开单、逆势 1.5x/马丁生死线 & 顺势浮盈滚仓推演',
@@ -1936,6 +1947,13 @@ export function App() {
             </button>
             <button
               type="button"
+              className={`vs-btn options-chain ${viewMode === 'options_chain' ? 'active' : ''}`}
+              onClick={() => switchViewMode('options_chain')}
+            >
+              <span>{lang === 'zh' ? '币安期权链' : 'Options'}</span>
+            </button>
+            <button
+              type="button"
               className={`vs-btn calculator ${viewMode === 'calculator' ? 'active' : ''}`}
               onClick={() => switchViewMode('calculator')}
             >
@@ -2160,6 +2178,22 @@ export function App() {
             setMarket('us');
             setSymbol(sym);
             setIntervalVal('1d');
+            switchViewMode('workbench');
+            setMobileTab('chart');
+          }}
+        />
+      )}
+      {viewMode === 'options_chain' && (
+        <OptionsChainPage
+          lang={lang}
+          initialUnderlying={symbol}
+          onBackToWorkbench={() => switchViewMode('workbench')}
+          onJumpToSymbol={(sym) => {
+            setIsPlaying(false);
+            setReplayIndex(-1);
+            setMarket('crypto');
+            setSymbol(sym);
+            setIntervalVal('4h');
             switchViewMode('workbench');
             setMobileTab('chart');
           }}
@@ -4084,6 +4118,13 @@ export function App() {
         >
           <span className="mbn-ico">🏦</span>
           <span>{lang === 'zh' ? 'ETF' : 'ETF'}</span>
+        </button>
+        <button
+          className={`mbn-btn ${viewMode === 'options_chain' ? 'active' : ''}`}
+          onClick={() => switchViewMode('options_chain')}
+        >
+          <span className="mbn-ico">⛓️</span>
+          <span>{lang === 'zh' ? '期权' : 'Opt'}</span>
         </button>
         <button
           className={`mbn-btn ${viewMode === 'calculator' ? 'active' : ''}`}

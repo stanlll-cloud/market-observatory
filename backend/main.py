@@ -21,6 +21,7 @@ from structure_engine import (
 )
 from macro_intel import fetch_macro_intelligence
 from liquidation_engine import fetch_hyperliquid_liquidation
+from options_chain_engine import fetch_options_chain
 from derivatives_engine import (
     fetch_derivatives_flow,
     start_force_order_loop,
@@ -110,6 +111,21 @@ async def hyperliquid_liquidation(
     force: int = Query(0, ge=0, le=1),
 ):
     return await fetch_hyperliquid_liquidation(symbol=symbol, interval=interval, force=bool(force))
+
+
+@app.get("/api/options-chain")
+async def binance_options_chain(
+    underlying: str = Query("BTCUSDT"),
+    expiry: str = Query(""),
+    interval: str = Query("4h"),
+    force: int = Query(0, ge=0, le=1),
+):
+    return await fetch_options_chain(
+        underlying=underlying,
+        expiry=expiry,
+        interval=interval,
+        force=bool(force),
+    )
 
 
 @app.get("/api/derivatives")
