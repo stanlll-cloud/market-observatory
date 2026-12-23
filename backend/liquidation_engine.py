@@ -7,7 +7,7 @@ import math
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from market_data import _get_client, cache, fetch_binance_klines
+from market_data import _get_client, cache, fetch_binance_klines, normalize_crypto_symbol
 
 
 HL_INFO_URL = "https://api.hyperliquid.xyz/info"
@@ -70,7 +70,8 @@ def _resolve_hl_coin(
 
 
 async def _fetch_binance_ls_ratio(symbol: str, funding_1h: float) -> Tuple[float, float, str]:
-    ckey = f"hl:ls:{symbol}"
+    sym = normalize_crypto_symbol(symbol)
+    ckey = f"hl:ls:{sym}"
     hit = cache.get(ckey, ttl_override=60)
     if hit is not None:
         return hit
@@ -79,7 +80,7 @@ async def _fetch_binance_ls_ratio(symbol: str, funding_1h: float) -> Tuple[float
     try:
         resp = await client.get(
             BINANCE_LS_RATIO_URL,
-            params={"symbol": symbol.upper(), "period": "1h", "limit": "1"},
+            params={"symbol": sym, "period": "1h", "limit": "1"},
         )
         if resp.status_code == 200:
             rows = resp.json()
@@ -157,7 +158,7 @@ async def fetch_hyperliquid_liquidation(
     interval: str = "1h",
     force: bool = False,
 ) -> Dict[str, Any]:
-    sym_upper = symbol.strip().upper()
+    sym_upper = normalize_crypto_symbol(symbol)
     ckey = f"hl:liq:{sym_upper}"
     if not force:
         hit = cache.get(ckey, ttl_override=25)

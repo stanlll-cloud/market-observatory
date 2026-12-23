@@ -13,7 +13,7 @@ import time
 from collections import deque
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from market_data import _get_client, cache
+from market_data import _get_client, cache, normalize_crypto_symbol
 
 FAPI_BASE = "https://fapi.binance.com"
 FORCE_ORDER_WS_URL = "wss://fstream.binance.com/ws/!forceOrder@arr"
@@ -163,7 +163,7 @@ async def stop_force_order_loop() -> None:
 
 
 def get_symbol_liquidations(symbol: str) -> Dict[str, Any]:
-    sym = symbol.strip().upper()
+    sym = normalize_crypto_symbol(symbol)
     now_ts = time.time()
     dq = _liq_events.get(sym)
     if dq is not None:
@@ -219,7 +219,7 @@ def get_symbol_liquidations(symbol: str) -> Dict[str, Any]:
 
 
 def _aggregate_events_by_bar(symbol: str, bar_times: List[int], step_sec: int) -> Dict[int, Dict[str, float]]:
-    sym = symbol.strip().upper()
+    sym = normalize_crypto_symbol(symbol)
     dq = _liq_events.get(sym)
     out: Dict[int, Dict[str, float]] = {}
     if not dq or not bar_times:
@@ -278,7 +278,7 @@ async def fetch_derivatives_flow(
     interval: str = "1h",
     force: bool = False,
 ) -> Dict[str, Any]:
-    sym = symbol.strip().upper()
+    sym = normalize_crypto_symbol(symbol)
     period = PERIOD_MAP.get((interval or "1h").lower().strip(), "1h")
     ckey = f"deriv:{sym}:{period}"
     if not force:

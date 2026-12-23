@@ -86,6 +86,18 @@ const inferMarketFromSymbol = (sym: string): MarketType => {
   return 'us';
 };
 
+const CRYPTO_QUOTES = ['USDT', 'USDC', 'FDUSD', 'BUSD', 'TUSD'];
+const normalizeCryptoSymbol = (raw: string): string => {
+  const cleaned = raw.trim().replace(/[\s/_:\-]+/g, '').toUpperCase();
+  if (!cleaned) return '';
+  for (const q of CRYPTO_QUOTES) {
+    if (cleaned.endsWith(q) && cleaned.length > q.length) return cleaned;
+  }
+  if (CRYPTO_QUOTES.includes(cleaned)) return cleaned;
+  if (/^[A-Z0-9]+$/.test(cleaned)) return `${cleaned}USDT`;
+  return cleaned;
+};
+
 const makeFallbackRadarItem = (
   sym: string,
   mkt: MarketType,
@@ -138,6 +150,7 @@ export function App() {
   const [symbol, setSymbol] = useState<string>('BTCUSDT');
   const [interval, setIntervalVal] = useState<string>('1h');
   const [symbols, setSymbols] = useState<SymbolItem[]>([]);
+  const [symbolsForQuery, setSymbolsForQuery] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
@@ -1029,6 +1042,7 @@ export function App() {
         .then((res) => {
           if (active && res.symbols) {
             setSymbols(res.symbols);
+            setSymbolsForQuery(q);
           }
         })
         .catch(() => {});
@@ -1467,10 +1481,11 @@ export function App() {
 
   const selectAsset = useCallback(
     (m: MarketType, sym: string) => {
+      const resolvedSym = m === 'crypto' ? normalizeCryptoSymbol(sym) : sym.trim().toUpperCase();
       setIsPlaying(false);
       setReplayIndex(-1);
       setMarket(m);
-      setSymbol(sym);
+      setSymbol(resolvedSym);
       setMobileTab('chart');
       switchViewMode('workbench');
     },
@@ -1543,7 +1558,7 @@ export function App() {
       return true;
     });
 
-    if (q) {
+    if (q && symbolsForQuery === q) {
       for (const s of symbols) {
         if (!out.some((x) => x.symbol === s.symbol && x.market === s.market)) {
           out.push(
@@ -1580,7 +1595,7 @@ export function App() {
       return a.origIdx - b.origIdx;
     });
     return indexed.map((x) => x.item);
-  }, [radarData, symbols, sideMarketFilter, sideStrategy, sideSector, searchQuery, favorites, favMeta, symbolOrder]);
+  }, [radarData, symbols, symbolsForQuery, sideMarketFilter, sideStrategy, sideSector, searchQuery, favorites, favMeta, symbolOrder]);
 
   const reorderSideItem = useCallback(
     (fromKey: string, toKey: string, pos: 'above' | 'below') => {
@@ -1768,25 +1783,62 @@ export function App() {
     for (const act of actions) {
       if (`${act.title} ${act.sub}`.toLowerCase().includes(q)) entries.push(act);
     }
-    if (entries.length === 0 && /^[a-z0-9.=:\-]{1,14}$/i.test(q)) {
-      const upper = q.toUpperCase();
-      const guessedMkt: MarketType = upper.endsWith('USDT')
-        ? 'crypto'
-        : upper.endsWith('=F') || upper.startsWith('DX-Y')
-        ? 'commodity'
-        : 'us';
-      entries.push({
-        kind: 'asset',
-        id: `custom:${upper}`,
-        title: `直接加载 ${upper}`,
-        sub: `从 ${guessedMkt === 'crypto' ? '币安' : guessedMkt === 'commodity' ? 'Yahoo 期货' : '美股 Yahoo'} 实时拉取 K 线分析`,
-        badge: '直达',
-        market: guessedMkt,
-        symbol: upper,
-      });
+    const cleaned = q.replace(/\s+/g, '');
+    if (entries.length === 0 && /^[a-z0-9.=:/\-]{1,18}$/i.test(cleaned)) {
+      const upper = cleaned.toUpperCase();
+      const isExplicitCrypto =
+        upper.endsWith('USDT') || upper.endsWith('USDC') || upper.includes('/');
+      const isCommodity = upper.endsWith('=F') || upper.startsWith('DX-Y');
+      if (isExplicitCrypto) {
+        const cryptoSym = normalizeCryptoSymbol(upper);
+        entries.push({
+          kind: 'asset',
+          id: `custom:crypto:${cryptoSym}`,
+          title: `直接加载 ${cryptoSym}`,
+          sub: '从 币安 实时拉取 K 线分析',
+          badge: '直达',
+          market: 'crypto',
+          symbol: cryptoSym,
+        });
+      } else if (isCommodity) {
+        entries.push({
+          kind: 'asset',
+          id: `custom:commodity:${upper}`,
+          title: `直接加载 ${upper}`,
+          sub: '从 Yahoo 期货 实时拉取 K 线分析',
+          badge: '直达',
+          market: 'commodity',
+          symbol: upper,
+        });
+      } else {
+        const cryptoSym = normalizeCryptoSymbol(upper);
+        const cryptoEntry: CmdKEntry = {
+          kind: 'asset',
+          id: `custom:crypto:${cryptoSym}`,
+          title: `直接加载 ${cryptoSym}`,
+          sub: '从 币安 实时拉取 K 线分析',
+          badge: '直达',
+          market: 'crypto',
+          symbol: cryptoSym,
+        };
+        const usEntry: CmdKEntry = {
+          kind: 'asset',
+          id: `custom:us:${upper}`,
+          title: `直接加载 ${upper}`,
+          sub: '从 美股 Yahoo 实时拉取 K 线分析',
+          badge: '直达',
+          market: 'us',
+          symbol: upper,
+        };
+        if (market === 'crypto') {
+          entries.push(cryptoEntry, usEntry);
+        } else {
+          entries.push(usEntry, cryptoEntry);
+        }
+      }
     }
     return entries.slice(0, 14);
-  }, [cmdKQuery, radarData, displayedSideItems, dualChartMode, layers.vpvr, layers.compare, layers.six_ma, switchViewMode, favorites, favMeta]);
+  }, [cmdKQuery, radarData, displayedSideItems, dualChartMode, layers.vpvr, layers.compare, layers.six_ma, switchViewMode, favorites, favMeta, market]);
 
   const runCmdKEntry = useCallback(
     (entry: CmdKEntry) => {
@@ -1855,21 +1907,24 @@ export function App() {
   }, [viewMode, cmdKOpen, displayMenuOpen, alertsOpen, displayedSideItems, symbol, market, selectAsset]);
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && searchQuery.trim()) {
+    const rawQ = searchQuery.trim();
+    if (e.key === 'Enter' && rawQ) {
+      const targetMkt: MarketType =
+        sideMarketFilter === 'us'
+          ? 'us'
+          : sideMarketFilter === 'commodity'
+          ? 'commodity'
+          : sideMarketFilter === 'crypto'
+          ? 'crypto'
+          : market;
       if (displayedSideItems.length > 0) {
         selectAsset(displayedSideItems[0].market, displayedSideItems[0].symbol);
-      } else if (symbols.length > 0) {
+      } else if (symbols.length > 0 && symbolsForQuery === rawQ) {
         selectAsset(symbols[0].market, symbols[0].symbol);
       } else {
         selectAsset(
-          sideMarketFilter === 'us'
-            ? 'us'
-            : sideMarketFilter === 'commodity'
-            ? 'commodity'
-            : sideMarketFilter === 'crypto'
-            ? 'crypto'
-            : market,
-          searchQuery.trim().toUpperCase()
+          targetMkt,
+          targetMkt === 'crypto' ? normalizeCryptoSymbol(rawQ) : rawQ.toUpperCase()
         );
       }
     }

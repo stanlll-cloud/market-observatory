@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from market_data import fetch_market_data, fetch_live_tick, search_symbols, get_symbol_info
+from market_data import fetch_market_data, fetch_live_tick, search_symbols, get_symbol_info, normalize_crypto_symbol
 from structure_engine import (
     analyze_structure,
     compute_dual_ma,
@@ -104,6 +104,7 @@ async def hyperliquid_liquidation(
     interval: str = Query("1h"),
     force: int = Query(0, ge=0, le=1),
 ):
+    symbol = normalize_crypto_symbol(symbol)
     return await fetch_hyperliquid_liquidation(symbol=symbol, interval=interval, force=bool(force))
 
 
@@ -128,6 +129,7 @@ async def derivatives_flow(
     interval: str = Query("1h"),
     force: int = Query(0, ge=0, le=1),
 ):
+    symbol = normalize_crypto_symbol(symbol)
     return await fetch_derivatives_flow(symbol=symbol, interval=interval, force=bool(force))
 
 
@@ -137,6 +139,8 @@ async def live_tick(
     symbol: str = Query("BTCUSDT"),
     interval: str = Query("1h"),
 ):
+    if market == "crypto":
+        symbol = normalize_crypto_symbol(symbol)
     return await fetch_live_tick(market=market, symbol=symbol, interval=interval)
 
 
@@ -146,6 +150,8 @@ async def macro_intel(
     symbol: str = Query("BTCUSDT"),
     force: int = Query(0, ge=0, le=1),
 ):
+    if market == "crypto":
+        symbol = normalize_crypto_symbol(symbol)
     return await fetch_macro_intelligence(market=market, symbol=symbol, force=bool(force))
 
 
@@ -323,6 +329,8 @@ async def analyze(
     htf_tangled_mode: str = Query("wait"),
 ):
     # 动态高一级周期大势锁 (15m->1H, 1H->4H, 4H->1D, 1D->1W, 1W 独立) — 与主K线并发拉取提速50%
+    if market == "crypto":
+        symbol = normalize_crypto_symbol(symbol)
     tf_prof = get_timeframe_profile(interval)
     htf_interval = tf_prof.get("htf") if replay_index < 0 else None
 

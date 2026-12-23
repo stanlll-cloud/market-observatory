@@ -7,6 +7,7 @@ market_data.py — 异步拉取真实市场K线数据
 import asyncio
 import datetime
 import os
+import re
 import socket
 import sys
 import time
@@ -158,6 +159,23 @@ def prime_daily_cache(market: str, symbol: str, klines: List[Dict]) -> None:
 # Binance K线 & 24hr Ticker (粘性最优节点)
 # ──────────────────────────────────────────────
 
+_BINANCE_QUOTES = ("USDT", "USDC", "FDUSD", "BUSD", "TUSD")
+
+
+def normalize_crypto_symbol(symbol: str) -> str:
+    cleaned = re.sub(r"[\s/_:\-]+", "", (symbol or "").strip()).upper()
+    if not cleaned:
+        return ""
+    for q in _BINANCE_QUOTES:
+        if cleaned.endswith(q) and len(cleaned) > len(q):
+            return cleaned
+    if cleaned in _BINANCE_QUOTES:
+        return cleaned
+    if cleaned.isascii() and cleaned.isalnum():
+        return f"{cleaned}USDT"
+    return cleaned
+
+
 BINANCE_KLINES_URLS = [
     "https://api.binance.com/api/v3/klines",
     "https://data-api.binance.vision/api/v3/klines",
@@ -210,7 +228,7 @@ async def fetch_binance_klines(symbol: str, interval: str,
                                limit: int = 300,
                                force: bool = False) -> List[Dict]:
     global _best_binance_idx
-    sym = symbol.upper()
+    sym = normalize_crypto_symbol(symbol)
     ckey = f"bk:{sym}:{interval}"
     ttl = INTERVAL_TTL_MAP.get(interval, 15)
     if not force:
@@ -254,13 +272,16 @@ async def fetch_binance_klines(symbol: str, interval: str,
     stale = cache.get_stale(ckey)
     if stale is not None:
         return stale[-limit:]
+    if isinstance(last_err, httpx.HTTPStatusError) and last_err.response.status_code == 400:
+        raise RuntimeError(
+            f"币安未找到交易对 {sym}（请确认币种代码，或切换美股/商品市场）")
     raise RuntimeError(
         f"All Binance klines endpoints failed for {sym}: {repr(last_err)}")
 
 
 async def fetch_binance_24hr(symbol: str, force: bool = False) -> Dict:
     global _best_binance_idx
-    sym = symbol.upper()
+    sym = normalize_crypto_symbol(symbol)
     ckey = f"bt:{sym}"
     if not force:
         hit = cache.get(ckey, ttl_override=6)
@@ -310,6 +331,9 @@ async def fetch_binance_24hr(symbol: str, force: bool = False) -> Dict:
     stale = cache.get_stale(ckey)
     if stale is not None:
         return stale
+    if isinstance(last_err, httpx.HTTPStatusError) and last_err.response.status_code == 400:
+        raise RuntimeError(
+            f"币安未找到交易对 {sym}（请确认币种代码，或切换美股/商品市场）")
     raise RuntimeError(
         f"All Binance ticker endpoints failed for {sym}: {repr(last_err)}")
 
@@ -576,6 +600,7 @@ async def fetch_market_data(
     """返回 {meta, candles, total_candles} 或 {error, ...}"""
     try:
         if market == "crypto":
+            symbol = normalize_crypto_symbol(symbol)
             klines, ticker = await asyncio.gather(
                 fetch_binance_klines(symbol, interval, limit, force=force),
                 fetch_binance_24hr(symbol, force=force),
@@ -689,7 +714,7 @@ async def fetch_live_tick(market: str, symbol: str, interval: str = "1h") -> Dic
     global _best_binance_idx
     try:
         if market == "crypto":
-            sym = symbol.upper()
+            sym = normalize_crypto_symbol(symbol)
             raw_k = None
             raw_t = None
             last_exc: Optional[Exception] = None
@@ -900,9 +925,10 @@ async def search_symbols(market: str, query: str = "") -> List[Dict]:
     ]
 
     # Crypto 兜底：用户输入了任意字母代码（如 WIF、TON）直接拼成 *USDT
-    if market == "crypto" and q.isascii() and q.isalnum():
-        cand = q.upper() if q.upper().endswith("USDT") else f"{q.upper()}USDT"
-        if not any(m["symbol"] == cand for m in matched):
+    q_clean = re.sub(r"[\s/_:\-]+", "", q)
+    if market == "crypto" and q_clean and q_clean.isascii() and q_clean.isalnum():
+        cand = normalize_crypto_symbol(q_clean)
+        if cand and not any(m["symbol"] == cand for m in matched):
             matched.append({
                 "symbol": cand,
                 "market": "crypto",
