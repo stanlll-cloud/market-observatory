@@ -507,6 +507,47 @@ async def analyze(
     }
 
 
+# PAPER_ARENA_PROXY_START
+import httpx as _paper_httpx
+from fastapi import Request as _PaperRequest
+from fastapi.responses import Response as _PaperResponse
+
+_PAPER_ARENA_UPSTREAM = "http://127.0.0.1:8091"
+
+
+async def _proxy_paper_arena(request: _PaperRequest, upstream_path: str):
+    url = f"{_PAPER_ARENA_UPSTREAM}{upstream_path}"
+    if request.url.query:
+        url = f"{url}?{request.url.query}"
+    req_headers = {}
+    if request.headers.get("content-type"):
+        req_headers["Content-Type"] = request.headers["content-type"]
+    if request.headers.get("x-forwarded-for"):
+        req_headers["X-Forwarded-For"] = request.headers["x-forwarded-for"]
+    body = await request.body() if request.method in ("POST", "PUT", "PATCH") else None
+    try:
+        async with _paper_httpx.AsyncClient(timeout=12.0) as client:
+            r = await client.request(request.method, url, content=body, headers=req_headers)
+    except _paper_httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Paper Arena web service unavailable")
+    media_type = r.headers.get("content-type", "application/octet-stream").split(";")[0].strip()
+    headers = {"Cache-Control": r.headers.get("cache-control", "no-cache")}
+    if request.method == "HEAD":
+        return _PaperResponse(content=b"", status_code=r.status_code, media_type=media_type, headers=headers)
+    return _PaperResponse(content=r.content, status_code=r.status_code, media_type=media_type, headers=headers)
+
+
+@app.api_route("/paper", methods=["GET", "HEAD"])
+@app.api_route("/paper/", methods=["GET", "HEAD"])
+async def paper_arena_page(request: _PaperRequest):
+    return await _proxy_paper_arena(request, "/paper")
+
+
+@app.api_route("/api/paper/{subpath:path}", methods=["GET", "HEAD", "POST"])
+async def paper_arena_api(subpath: str, request: _PaperRequest):
+    return await _proxy_paper_arena(request, f"/api/paper/{subpath}")
+# PAPER_ARENA_PROXY_END
+
 DIST_DIR = _get_project_root() / "frontend" / "dist"
 if DIST_DIR.is_dir():
     assets_dir = DIST_DIR / "assets"
