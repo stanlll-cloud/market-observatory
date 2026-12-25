@@ -1689,7 +1689,7 @@ body,
 .app-shell.chart-expanded .mobile-quick-advice {
   display: none !important;
 }
-@media (max-height: 540px) {
+@media (min-width: 560px) and (max-height: 540px) {
   .app-shell.chart-expanded .macd-wrap,
   .app-shell.chart-expanded .regime-banner {
     display: none !important;
@@ -1699,7 +1699,7 @@ body,
 /* =========================================================
    Mobile Portrait (竖版)
    ========================================================= */
-@media (max-width: 960px) and (orientation: portrait) {
+@media (max-width: 960px) {
   .topbar {
     height: 40px;
     padding: 0 10px;
@@ -2039,7 +2039,7 @@ body,
 /* =========================================================
    Mobile Landscape (横版)
    ========================================================= */
-@media (max-width: 960px) and (orientation: landscape), (max-height: 540px) and (max-width: 1024px) {
+@media (min-width: 560px) and (max-width: 960px) and (orientation: landscape) and (max-height: 500px) {
   .topbar,
   .mobile-bottom-nav,
   .mobile-quick-advice {
@@ -3030,7 +3030,7 @@ body,
 }
 
 /* Mobile Overrides for Radar & Topbar Pills */
-@media (max-width: 960px) and (orientation: portrait) {
+@media (max-width: 960px) {
   .view-switcher,
   .topbar-global-pills {
     display: none;
@@ -3057,7 +3057,7 @@ body,
   }
 }
 
-@media (max-width: 960px) and (orientation: landscape), (max-height: 540px) and (max-width: 1024px) {
+@media (min-width: 560px) and (max-width: 960px) and (orientation: landscape) and (max-height: 500px) {
   .search-box input,
   .rfb-search input {
     font-size: 16px;
@@ -4154,7 +4154,7 @@ body,
   }
 }
 
-@media (max-width: 960px) and (orientation: portrait) {
+@media (max-width: 960px) {
   .dual-chart-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(280px, 1fr) minmax(280px, 1fr);
@@ -4172,7 +4172,7 @@ body,
   }
 }
 
-@media (max-height: 520px) and (orientation: landscape) {
+@media (min-width: 560px) and (max-height: 520px) and (orientation: landscape) {
   .dual-chart-grid {
     grid-template-columns: 1fr 1fr;
     min-height: 290px;

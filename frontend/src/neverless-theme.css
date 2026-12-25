@@ -3846,3 +3846,370 @@ select:focus {
 .oi-sub-legend b.bull { color: #D93829; margin-left: 4px; }
 .oi-sub-legend b.bear { color: #0E8F5B; margin-left: 4px; }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   Mobile-First Authoritative Overrides (<= 960px)
+   Overrides desktop !important rules cleanly while leaving desktop untouched
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 960px) {
+  html,
+  body,
+  .app-shell {
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
+  .app-shell[data-web-zoom='web'] {
+    --obs-ui-zoom: 1 !important;
+  }
+
+  /* Compact Topbar */
+  .topbar {
+    height: 42px !important;
+    padding: 0 10px !important;
+    gap: 6px !important;
+  }
+  .brand-logo {
+    width: 24px !important;
+    height: 24px !important;
+  }
+  .brand-zh {
+    font-size: 14px !important;
+  }
+  .view-switcher,
+  .topbar-global-pills,
+  .display-scale-wrap,
+  .brand-sep,
+  .brand-en {
+    display: none !important;
+  }
+  .btn-refresh {
+    padding: 5px 9px !important;
+    font-size: 11px !important;
+  }
+  .btn-refresh span {
+    display: none;
+  }
+  .lang-switch button {
+    padding: 3px 7px !important;
+    font-size: 10.5px !important;
+  }
+
+  /* Compact Symbol Header & Timeframe Toolbar */
+  .symbol-header {
+    padding: 6px 10px !important;
+    min-height: 44px;
+    gap: 6px !important;
+  }
+  .sh-avatar {
+    width: 26px !important;
+    height: 26px !important;
+    font-size: 12px !important;
+  }
+  .sh-title {
+    font-size: 14.5px !important;
+  }
+  .sh-sub {
+    font-size: 10px !important;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sh-price {
+    font-size: 17px !important;
+  }
+  .sh-session-pill {
+    font-size: 9.5px !important;
+    padding: 1px 5px !important;
+  }
+  .toolbar-row {
+    padding: 4px 8px !important;
+    gap: 5px !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .toolbar-row::-webkit-scrollbar,
+  .ohlc-bar::-webkit-scrollbar,
+  .oi-sub-legend::-webkit-scrollbar {
+    display: none;
+  }
+  .toolbar-row .pro-tools-group {
+    display: none !important;
+  }
+  .toolbar-row .tf-btn {
+    padding: 4px 8px !important;
+    font-size: 11.5px !important;
+    min-height: 28px;
+  }
+  .btn-fx-indicators,
+  .btn-six-ma-toggle {
+    flex-shrink: 0;
+    white-space: nowrap !important;
+    padding: 4px 8px !important;
+    font-size: 11px !important;
+    min-height: 28px;
+  }
+
+  /* Hide screen-eating chrome bars & floating clutter on mobile */
+  .tf-match-bar,
+  .macro-strip,
+  .replay-bar,
+  .chart-ind-pills,
+  .vpvr-guide-card {
+    display: none !important;
+  }
+  .ohlc-bar {
+    padding: 3px 8px !important;
+    font-size: 10px !important;
+    gap: 6px !important;
+    overflow-x: auto !important;
+    flex-wrap: nowrap !important;
+    white-space: nowrap !important;
+    scrollbar-width: none;
+  }
+  .ohlc-bar .range-quick-group,
+  .ohlc-bar .btn-expand-chart {
+    display: none !important;
+  }
+
+  /* Chart Workspace Breathing Room */
+  .main-chart-wrap {
+    touch-action: none;
+    min-height: 240px;
+  }
+  .plan-overlay {
+    top: 6px !important;
+    right: 6px !important;
+    max-width: calc(100% - 12px) !important;
+    z-index: 12;
+  }
+  .plan-overlay:not(.collapsed) {
+    width: min(268px, calc(100% - 12px)) !important;
+    max-height: 75%;
+    overflow-y: auto;
+  }
+  .plan-overlay.collapsed {
+    width: auto !important;
+    padding: 4px 8px !important;
+    font-size: 10.5px !important;
+  }
+  .regime-banner {
+    padding: 3px 10px !important;
+    font-size: 10.5px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    flex-wrap: nowrap !important;
+  }
+  .regime-banner .rb-desc {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .macd-wrap {
+    height: 68px !important;
+  }
+  .oi-sub-legend {
+    overflow-x: auto;
+    white-space: nowrap;
+    font-size: 9px;
+  }
+
+  /* Unified Single-Line Quick Decision Strip */
+  .mobile-quick-advice {
+    display: flex !important;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px !important;
+    background: #FCF9F2 !important;
+    border-top: 1px solid #E5DEC9 !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    min-height: 36px;
+  }
+  .mqa-badge {
+    flex-shrink: 0;
+  }
+  .mqa-opt {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px !important;
+    color: #262522 !important;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mqa-link {
+    color: #F05C00 !important;
+    font-weight: 700;
+    font-size: 11px !important;
+    flex-shrink: 0;
+  }
+
+  /* 5-Tab Bottom Navigation Bar (Warm Neverless Ivory) */
+  .mobile-bottom-nav {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    height: calc(54px + env(safe-area-inset-bottom)) !important;
+    padding-bottom: env(safe-area-inset-bottom) !important;
+    background: #FCF9F2 !important;
+    border-top: 1px solid #E5DEC9 !important;
+    z-index: 45;
+  }
+  .mobile-bottom-nav .mbn-btn {
+    color: #5F5C55 !important;
+    font-size: 10.5px !important;
+    font-weight: 600;
+    gap: 2px;
+    min-height: 48px;
+    padding: 4px 2px !important;
+  }
+  .mobile-bottom-nav .mbn-btn.active {
+    color: #F05C00 !important;
+    background: rgba(240, 92, 0, 0.08) !important;
+    font-weight: 700;
+  }
+  .mobile-bottom-nav .mbn-ico {
+    font-size: 16px !important;
+    line-height: 1.1;
+  }
+
+  /* Mobile More Sheet Drawer */
+  .mobile-more-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(20, 20, 19, 0.35);
+    z-index: 55;
+  }
+  .mobile-more-sheet {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(62px + env(safe-area-inset-bottom));
+    background: #FCF9F2;
+    border: 1px solid #E5DEC9;
+    border-radius: 16px;
+    padding: 12px;
+    z-index: 56;
+    box-shadow: 0 12px 32px rgba(20, 20, 19, 0.18);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mms-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 54px;
+    padding: 10px 10px;
+    border-radius: 12px;
+    border: 1px solid #E5DEC9;
+    background: #F8F3E7;
+    color: #141413;
+    text-align: left;
+    cursor: pointer;
+  }
+  .mms-item.active {
+    background: #141413;
+    border-color: #141413;
+    color: #F8F3E7;
+  }
+  .mms-ico {
+    font-size: 18px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .mms-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .mms-text b {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mms-text small {
+    font-size: 10px;
+    color: #5F5C55;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mms-item.active .mms-text small {
+    color: rgba(248, 243, 231, 0.72);
+  }
+  .mms-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #F05C00;
+    color: #FFFFFF;
+    font-size: 10px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Watchlist & Decision Tab Polish */
+  .app-shell.tab-symbols .left-sidebar {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 10px 10px 18px !important;
+  }
+  .symbol-item {
+    min-height: 48px;
+    padding: 8px 10px !important;
+  }
+  .app-shell.tab-intel .right-sidebar {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 10px 10px 24px !important;
+  }
+
+  /* Sub-pages Safe Bottom Padding & Single-Column Grids */
+  .radar-page,
+  .calendar-page,
+  .etf-plan-page,
+  .calc-page {
+    padding: 10px 10px calc(24px + env(safe-area-inset-bottom)) !important;
+    overflow-x: hidden;
+  }
+  .etf-kpi-grid,
+  .etf-bench-grid,
+  .etf-3x-grid,
+  .etf-stress-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Modals & Drawers Fit Cleanly on Mobile */
+  .ind-float-panel {
+    left: 8px !important;
+    right: 8px !important;
+    top: 50px !important;
+    width: calc(100vw - 16px) !important;
+    max-width: 100% !important;
+    max-height: 80dvh !important;
+    transform: none !important;
+  }
+  .pine-modal,
+  .cmdk-card,
+  .alerts-drawer {
+    width: calc(100vw - 16px) !important;
+    max-width: 100% !important;
+    max-height: 82dvh !important;
+    overflow-y: auto !important;
+  }
+}
+

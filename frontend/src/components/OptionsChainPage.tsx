@@ -83,6 +83,10 @@ export const OptionsChainPage: React.FC<OptionsChainPageProps> = ({
   const [goldenOnly, setGoldenOnly] = useState<boolean>(false);
   const [selectedSymbol, setSelectedSymbol] = useState<string>('');
   const [qty, setQty] = useState<number>(1);
+  const [mobileSide, setMobileSide] = useState<'CALL' | 'PUT' | 'BOTH'>(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 768 ? 'PUT' : 'BOTH'
+  );
+  const userPickedMobileSideRef = useRef<boolean>(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const fetchChain = useCallback(
@@ -202,6 +206,13 @@ export const OptionsChainPage: React.FC<OptionsChainPageProps> = ({
 
   const decision = data?.decision || null;
   const recSide = decision?.recommended_side || 'BOTH';
+  useEffect(() => {
+    if (userPickedMobileSideRef.current) return;
+    if (typeof window === 'undefined' || window.innerWidth > 768) return;
+    if (recSide === 'CALL' || recSide === 'PUT') {
+      setMobileSide(recSide);
+    }
+  }, [recSide]);
   const permClass =
     recSide === 'CALL' ? 'call' : recSide === 'PUT' ? 'put' : recSide === 'BOTH' ? 'both' : 'wait';
   const permLabel =
@@ -578,12 +589,156 @@ export const OptionsChainPage: React.FC<OptionsChainPageProps> = ({
         </div>
       )}
 
-      {/* 5. 1:1 Binance-Style T-Quote Table */}
+      {/* 5. Mobile Side Switcher + 1:1 Binance-Style T-Quote Table */}
+      <div className="opt-mobile-side-tabs" role="tablist">
+        <button
+          type="button"
+          className={mobileSide === 'CALL' ? 'active call' : ''}
+          onClick={() => {
+            userPickedMobileSideRef.current = true;
+            setMobileSide('CALL');
+          }}
+        >
+          看涨 CALL {recSide === 'CALL' ? '★' : ''}
+        </button>
+        <button
+          type="button"
+          className={mobileSide === 'PUT' ? 'active put' : ''}
+          onClick={() => {
+            userPickedMobileSideRef.current = true;
+            setMobileSide('PUT');
+          }}
+        >
+          看跌 PUT {recSide === 'PUT' ? '★' : ''}
+        </button>
+        <button
+          type="button"
+          className={mobileSide === 'BOTH' ? 'active' : ''}
+          onClick={() => {
+            userPickedMobileSideRef.current = true;
+            setMobileSide('BOTH');
+          }}
+        >
+          全表 T型
+        </button>
+      </div>
+
       <div className="opt-table-card">
         {loading && !data ? (
           <div className="opt-empty">⏳ 正在直连币安期权官方行情（eapi.binance.com）...</div>
         ) : filteredRows.length === 0 ? (
           <div className="opt-empty">当前筛选条件下无匹配合约，请关闭「隐藏流动性真空」或「仅看黄金 Delta」重试。</div>
+        ) : mobileSide !== 'BOTH' ? (
+          <div className="opt-table-scroll">
+            <table className="opt-table opt-table-single">
+              <thead>
+                <tr className="opt-sub-row">
+                  <th className="grp-strike">行权价</th>
+                  <th>买一 / 卖一</th>
+                  <th>标记 / IV</th>
+                  <th>Delta</th>
+                  <th>流动性</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRows.map((row, idx) => {
+                  const showSpotBefore = idx === spotInsertIndex;
+                  const isMaxPain = data && data.max_pain > 0 && row.strike === data.max_pain;
+                  const leg = mobileSide === 'CALL' ? row.call : row.put;
+                  const isVac = !leg || leg.liq_grade === 'vacuum' || leg.liq_grade === 'no_ask' || leg.liq_grade === 'no_bid';
+                  const isSel = Boolean(leg && selectedSymbol === leg.symbol);
+                  const cls = [
+                    mobileSide === 'CALL' ? 'call-cell' : 'put-cell',
+                    leg?.is_itm ? (mobileSide === 'CALL' ? 'itm-call' : 'itm-put') : '',
+                    leg?.is_golden_delta ? 'golden-leg' : '',
+                    isVac ? 'vacuum-leg' : '',
+                    isSel ? 'selected-leg' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
+                  const onPick = () => leg && setSelectedSymbol(isSel ? '' : leg.symbol);
+                  return (
+                    <React.Fragment key={row.strike}>
+                      {showSpotBefore && data && (
+                        <tr className="opt-spot-divider">
+                          <td colSpan={5}>
+                            <span className="opt-spot-pill">
+                              指数 {fmtNum(data.spot_price)}
+                              {data.atm_iv !== null ? ` · ATM IV ${data.atm_iv.toFixed(1)}%` : ''}
+                            </span>
+                          </td>
+                        </tr>
+                      )}
+                      <tr>
+                        <td
+                          className={`strike-col ${isMaxPain ? 'max-pain' : ''}`}
+                          onClick={onPick}
+                        >
+                          {fmtNum(row.strike, row.strike >= 100 ? 0 : 2)}
+                          {isMaxPain && (
+                            <span className="opt-sub-iv" style={{ color: '#c2410c' }}>
+                              痛点
+                            </span>
+                          )}
+                        </td>
+                        <td className={cls} onClick={onPick}>
+                          {leg ? (
+                            <>
+                              <span className="opt-px-bid">{fmtOptPx(leg.bid, leg.price_scale)}</span>
+                              <span className="opt-sub-iv opt-px-ask">{fmtOptPx(leg.ask, leg.price_scale)}</span>
+                            </>
+                          ) : (
+                            '--'
+                          )}
+                        </td>
+                        <td className={cls} onClick={onPick}>
+                          {leg ? (
+                            <>
+                              <span className="opt-px-mark">{fmtOptPx(leg.mark, leg.price_scale)}</span>
+                              <span className="opt-sub-iv">{fmtIv(leg.mark_iv)}</span>
+                            </>
+                          ) : (
+                            '--'
+                          )}
+                        </td>
+                        <td className={cls} onClick={onPick}>
+                          {leg ? (
+                            <>
+                              {leg.delta.toFixed(2)}
+                              {leg.is_golden_delta && (
+                                <span className="opt-sub-iv" style={{ color: '#c2410c' }}>
+                                  黄金
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            '--'
+                          )}
+                        </td>
+                        <td className={cls} onClick={onPick}>
+                          {leg ? (
+                            <span className={`opt-liq-badge ${leg.liq_grade}`}>{leg.liq_label_zh}</span>
+                          ) : (
+                            '--'
+                          )}
+                        </td>
+                      </tr>
+                    </React.Fragment>
+                  );
+                })}
+                {spotInsertIndex === filteredRows.length && data && (
+                  <tr className="opt-spot-divider">
+                    <td colSpan={5}>
+                      <span className="opt-spot-pill">
+                        指数 {fmtNum(data.spot_price)}
+                        {data.atm_iv !== null ? ` · ATM IV ${data.atm_iv.toFixed(1)}%` : ''}
+                      </span>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <div className="opt-table-scroll">
             <table className="opt-table">

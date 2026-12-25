@@ -487,6 +487,7 @@ export function App() {
   const [mobileTab, setMobileTab] = useState<'chart' | 'intel' | 'symbols'>('chart');
   const [chartExpanded, setChartExpanded] = useState<boolean>(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState<boolean>(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState<boolean>(false);
   const [macroExpanded, setMacroExpanded] = useState<boolean>(false);
 
   // Historical Replay State
@@ -905,6 +906,7 @@ export function App() {
   const switchViewMode = useCallback((mode: ViewMode) => {
     setViewMode(mode);
     setPickAlertMode(false);
+    setMobileMoreOpen(false);
     try {
       const url = new URL(window.location.href);
       if (mode === 'radar') url.searchParams.set('view', 'radar');
@@ -3558,30 +3560,63 @@ export function App() {
           </div>
 
           {/* Mobile Quick Decision Strip */}
-          {data?.analysis.buy_advice && (
-            <div
-              className="mobile-quick-advice"
-              onClick={() => setMobileTab('intel')}
-            >
-              <span
-                className={`mqa-badge ${data.analysis.buy_advice.action.toLowerCase()}`}
+          {(data?.analysis.decision || data?.analysis.buy_advice) && (() => {
+            const dec = data?.analysis.decision;
+            if (dec) {
+              const badgeCls =
+                dec.action === 'ENTER_LONG' || dec.action === 'HOLD_LONG'
+                  ? 'buy'
+                  : dec.action === 'ENTER_SHORT' || dec.action === 'HOLD_SHORT'
+                  ? 'avoid'
+                  : 'wait';
+              const actionShort =
+                dec.action === 'ENTER_LONG'
+                  ? lang === 'zh' ? '做多' : 'Long'
+                  : dec.action === 'HOLD_LONG'
+                  ? lang === 'zh' ? '持多' : 'Hold L'
+                  : dec.action === 'ENTER_SHORT'
+                  ? lang === 'zh' ? '做空' : 'Short'
+                  : dec.action === 'HOLD_SHORT'
+                  ? lang === 'zh' ? '持空' : 'Hold S'
+                  : lang === 'zh' ? '观望' : 'Wait';
+              const sizeTxt = dec.size_mult > 0 ? ` ${Math.round(dec.size_mult * 100)}%` : '';
+              return (
+                <div
+                  className="mobile-quick-advice"
+                  onClick={() => setMobileTab('intel')}
+                >
+                  <span className={`mqa-badge ${badgeCls}`}>
+                    {actionShort}{sizeTxt}
+                  </span>
+                  <span className="mqa-opt">{dec.headline_zh}</span>
+                  <span className="mqa-link">
+                    {lang === 'zh' ? '详情 ›' : 'Details ›'}
+                  </span>
+                </div>
+              );
+            }
+            const ba = data!.analysis.buy_advice!;
+            return (
+              <div
+                className="mobile-quick-advice"
+                onClick={() => setMobileTab('intel')}
               >
-                {lang === 'zh'
-                  ? data.analysis.buy_advice.action_zh
-                  : data.analysis.buy_advice.action_en}
-              </span>
-              {data.analysis.options_advice && (
-                <span className="mqa-opt">
-                  {lang === 'zh'
-                    ? data.analysis.options_advice.signal_zh
-                    : data.analysis.options_advice.signal_en}
+                <span className={`mqa-badge ${ba.action.toLowerCase()}`}>
+                  {lang === 'zh' ? ba.action_zh : ba.action_en}
                 </span>
-              )}
-              <span className="mqa-link">
-                {lang === 'zh' ? '查看详情 ›' : 'Details ›'}
-              </span>
-            </div>
-          )}
+                {data?.analysis.options_advice && (
+                  <span className="mqa-opt">
+                    {lang === 'zh'
+                      ? data.analysis.options_advice.signal_zh
+                      : data.analysis.options_advice.signal_en}
+                  </span>
+                )}
+                <span className="mqa-link">
+                  {lang === 'zh' ? '详情 ›' : 'Details ›'}
+                </span>
+              </div>
+            );
+          })()}
 
           {/* Historical Replay Paper Trading Bar */}
           {paperOpen && (() => {
@@ -4133,84 +4168,153 @@ export function App() {
         </aside>
         </div>
 
-      {/* Mobile Portrait Bottom Navigation Bar (5 Tabs incl. Radar & Calendar) */}
+      {/* Mobile More Sheet Drawer */}
+      {mobileMoreOpen && (
+        <>
+          <div
+            className="mobile-more-backdrop"
+            onClick={() => setMobileMoreOpen(false)}
+          />
+          <div className="mobile-more-sheet" role="menu">
+            <button
+              type="button"
+              className={`mms-item ${viewMode === 'radar' ? 'active' : ''}`}
+              onClick={() => {
+                switchViewMode('radar');
+                setMobileMoreOpen(false);
+              }}
+            >
+              <span className="mms-ico">⚡</span>
+              <span className="mms-text">
+                <b>{lang === 'zh' ? '量化选股雷达' : 'Quant Radar'}</b>
+                <small>{lang === 'zh' ? '机会扫描与热力图' : 'Signals & heatmap'}</small>
+              </span>
+              {oppCount > 0 && <span className="mms-badge">{oppCount}</span>}
+            </button>
+            <button
+              type="button"
+              className={`mms-item ${viewMode === 'calendar' ? 'active' : ''}`}
+              onClick={() => {
+                switchViewMode('calendar');
+                setMobileMoreOpen(false);
+              }}
+            >
+              <span className="mms-ico">🛡️</span>
+              <span className="mms-text">
+                <b>{lang === 'zh' ? '避雷日历' : 'Calendar'}</b>
+                <small>{lang === 'zh' ? '财报与宏观事件' : 'Earnings & macro'}</small>
+              </span>
+              {(calendarData?.urgent_48h_count ?? 0) > 0 && (
+                <span className="mms-badge cal">{calendarData?.urgent_48h_count}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              className={`mms-item ${viewMode === 'etf_plan' ? 'active' : ''}`}
+              onClick={() => {
+                switchViewMode('etf_plan');
+                setMobileMoreOpen(false);
+              }}
+            >
+              <span className="mms-ico">🏦</span>
+              <span className="mms-text">
+                <b>{lang === 'zh' ? '美股 ETF 计划' : 'ETF Plan'}</b>
+                <small>{lang === 'zh' ? '配置与压力测试' : 'Allocation & stress'}</small>
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`mms-item ${viewMode === 'calculator' ? 'active' : ''}`}
+              onClick={() => {
+                switchViewMode('calculator');
+                setMobileMoreOpen(false);
+              }}
+            >
+              <span className="mms-ico">🧮</span>
+              <span className="mms-text">
+                <b>{lang === 'zh' ? '仓位计算' : 'Calculator'}</b>
+                <small>{lang === 'zh' ? '以损定仓与盈亏比' : 'Risk & position size'}</small>
+              </span>
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Mobile Bottom Navigation Bar (5 Clean Tabs + More Sheet) */}
       <nav className="mobile-bottom-nav">
         <button
-          className={`mbn-btn ${viewMode === 'radar' ? 'active' : ''}`}
-          onClick={() => switchViewMode('radar')}
-        >
-          <span className="mbn-ico">
-            ⚡
-            {oppCount > 0 && <span className="mbn-badge">{oppCount}</span>}
-          </span>
-          <span>{lang === 'zh' ? '雷达' : 'Radar'}</span>
-        </button>
-        <button
+          type="button"
           className={`mbn-btn ${viewMode === 'workbench' && mobileTab === 'chart' ? 'active' : ''}`}
           onClick={() => {
             switchViewMode('workbench');
             setMobileTab('chart');
+            setMobileMoreOpen(false);
           }}
         >
           <span className="mbn-ico">📈</span>
           <span>{lang === 'zh' ? 'K线' : 'Chart'}</span>
         </button>
         <button
-          className={`mbn-btn ${viewMode === 'calendar' ? 'active' : ''}`}
-          onClick={() => switchViewMode('calendar')}
-        >
-          <span className="mbn-ico">
-            🛡️
-            {(calendarData?.urgent_48h_count ?? 0) > 0 && (
-              <span className="mbn-badge cal">{calendarData?.urgent_48h_count}</span>
-            )}
-          </span>
-          <span>{lang === 'zh' ? '避雷' : 'Guard'}</span>
-        </button>
-        <button
-          className={`mbn-btn ${viewMode === 'etf_plan' ? 'active' : ''}`}
-          onClick={() => switchViewMode('etf_plan')}
-        >
-          <span className="mbn-ico">🏦</span>
-          <span>{lang === 'zh' ? 'ETF' : 'ETF'}</span>
-        </button>
-        <button
-          className={`mbn-btn ${viewMode === 'options_chain' ? 'active' : ''}`}
-          onClick={() => switchViewMode('options_chain')}
-        >
-          <span className="mbn-ico">⛓️</span>
-          <span>{lang === 'zh' ? '期权' : 'Opt'}</span>
-        </button>
-        <button
-          className={`mbn-btn ${viewMode === 'calculator' ? 'active' : ''}`}
-          onClick={() => switchViewMode('calculator')}
-        >
-          <span className="mbn-ico">🧮</span>
-          <span>{lang === 'zh' ? '仓位' : 'Calc'}</span>
-        </button>
-        <button
+          type="button"
           className={`mbn-btn ${viewMode === 'workbench' && mobileTab === 'intel' ? 'active' : ''}`}
           onClick={() => {
             switchViewMode('workbench');
             setChartExpanded(false);
             setMobileTab('intel');
+            setMobileMoreOpen(false);
           }}
         >
-          <span className="mbn-ico">
-            🧭
-          </span>
-          <span>{lang === 'zh' ? '建议' : 'Intel'}</span>
+          <span className="mbn-ico">🧭</span>
+          <span>{lang === 'zh' ? '决策' : 'Intel'}</span>
         </button>
         <button
+          type="button"
           className={`mbn-btn ${viewMode === 'workbench' && mobileTab === 'symbols' ? 'active' : ''}`}
           onClick={() => {
             switchViewMode('workbench');
             setChartExpanded(false);
             setMobileTab('symbols');
+            setMobileMoreOpen(false);
           }}
         >
           <span className="mbn-ico">🔍</span>
           <span>{lang === 'zh' ? '自选' : 'List'}</span>
+        </button>
+        <button
+          type="button"
+          className={`mbn-btn ${viewMode === 'options_chain' ? 'active' : ''}`}
+          onClick={() => {
+            switchViewMode('options_chain');
+            setMobileMoreOpen(false);
+          }}
+        >
+          <span className="mbn-ico">⛓️</span>
+          <span>{lang === 'zh' ? '期权' : 'Opt'}</span>
+        </button>
+        <button
+          type="button"
+          className={`mbn-btn ${
+            mobileMoreOpen ||
+            viewMode === 'radar' ||
+            viewMode === 'calendar' ||
+            viewMode === 'etf_plan' ||
+            viewMode === 'calculator'
+              ? 'active'
+              : ''
+          }`}
+          onClick={() => setMobileMoreOpen((v) => !v)}
+        >
+          <span className="mbn-ico">
+            ⋯
+            {((calendarData?.urgent_48h_count ?? 0) > 0 || oppCount > 0) && (
+              <span className={`mbn-badge ${(calendarData?.urgent_48h_count ?? 0) > 0 ? 'cal' : ''}`}>
+                {(calendarData?.urgent_48h_count ?? 0) > 0
+                  ? calendarData?.urgent_48h_count
+                  : oppCount}
+              </span>
+            )}
+          </span>
+          <span>{lang === 'zh' ? '更多' : 'More'}</span>
         </button>
       </nav>
 

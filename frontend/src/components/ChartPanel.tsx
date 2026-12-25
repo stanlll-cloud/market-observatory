@@ -387,7 +387,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         borderColor: '#E5DEC9',
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 16,
+        rightOffset: typeof window !== 'undefined' && window.innerWidth <= 540 ? 6 : 16,
         minBarSpacing: 1.5,
         tickMarkFormatter: fmtTickMark,
       },
@@ -422,7 +422,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         borderColor: '#E5DEC9',
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 16,
+        rightOffset: typeof window !== 'undefined' && window.innerWidth <= 540 ? 6 : 16,
         minBarSpacing: 1.5,
         tickMarkFormatter: fmtTickMark,
       },
@@ -1556,13 +1556,17 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         }
         ctx.restore();
 
-        if (!compact && cssW >= 480) {
+        if (!compact) {
+          const isNarrow = cssW < 480;
           const fillTxt = z.fill_pct >= 5 ? ` · 补${Math.round(z.fill_pct)}%` : '';
-          const lbl =
-            lang === 'zh'
+          const lbl = isNarrow
+            ? `${isBull ? '多FVG' : '空FVG'} $${fmtPrice(isBull ? z.bottom : z.top)}`
+            : lang === 'zh'
               ? `${isBull ? '多头FVG' : '空头FVG'} $${fmtPrice(z.bottom)}~$${fmtPrice(z.top)}${fillTxt}`
               : `${isBull ? 'Bull FVG' : 'Bear FVG'} $${fmtPrice(z.bottom)}-$${fmtPrice(z.top)}`;
-          const pillX = Math.max(12, Math.min(x0 + 6, Math.max(12, fvgRightEdge - 340)));
+          const pillX = isNarrow
+            ? Math.max(8, Math.min(x0 + 4, Math.max(8, fvgRightEdge - 140)))
+            : Math.max(12, Math.min(x0 + 6, Math.max(12, fvgRightEdge - 340)));
           pendingFvgLabels.push({
             text: lbl,
             x: pillX,
