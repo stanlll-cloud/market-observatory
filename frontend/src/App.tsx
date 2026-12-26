@@ -51,8 +51,6 @@ import type {
 } from './types';
 
 const INTERVALS = [
-  { key: '1m', zh: '1分', en: '1m' },
-  { key: '5m', zh: '5分', en: '5m' },
   { key: '15m', zh: '15分', en: '15m' },
   { key: '30m', zh: '30分', en: '30m' },
   { key: '1h', zh: '1小时', en: '1H' },
@@ -2685,7 +2683,7 @@ export function App() {
                     const paired = prof?.htf || prof?.ltf;
                     const nextSec = paired
                       ? (paired.includes('/') ? '4h' : paired)
-                      : interval === '1m' || interval === '5m' || interval === '15m'
+                      : interval === '15m' || interval === '30m'
                       ? '4h'
                       : interval === '1h' || interval === '4h'
                       ? '1d'
@@ -3421,7 +3419,7 @@ export function App() {
                     🎯 {lang === 'zh' ? '主图找买点' : 'Entry TF'} · {symbol}
                   </span>
                   <div className="sec-tf-pills">
-                    {['5m', '15m', '1h', '4h', '1d'].map((iv) => (
+                    {['15m', '30m', '1h', '4h', '1d'].map((iv) => (
                       <button
                         key={iv}
                         type="button"
