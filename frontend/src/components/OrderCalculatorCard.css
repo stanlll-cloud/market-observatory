@@ -166,6 +166,78 @@
   background: rgba(240, 92, 0, 0.05);
 }
 
+.occ-field.picking input {
+  border-color: #f05c00;
+  background: rgba(240, 92, 0, 0.08);
+  box-shadow: 0 0 0 2px rgba(240, 92, 0, 0.18);
+}
+
+.occ-field.just-filled input {
+  border-color: #0e8f5b;
+  background: rgba(14, 143, 91, 0.12);
+  box-shadow: 0 0 0 2px rgba(14, 143, 91, 0.22);
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.occ-pick-pill {
+  margin-left: auto;
+  border: 1px solid rgba(240, 92, 0, 0.45);
+  background: rgba(240, 92, 0, 0.12);
+  color: #c2410c;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 999px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.occ-pick-pill:hover {
+  background: #f05c00;
+  color: #fff;
+}
+
+.occ-pick-hint {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #9a3412;
+  background: rgba(240, 92, 0, 0.08);
+  border: 1px dashed rgba(240, 92, 0, 0.4);
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+
+.chart-pick-alert-banner.calc-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-color: #f05c00 !important;
+  color: #9a3412 !important;
+  background: rgba(252, 249, 242, 0.96) !important;
+}
+
+.chart-pick-alert-banner.calc-pick .cpb-cancel {
+  border: 1px solid rgba(240, 92, 0, 0.35);
+  background: rgba(240, 92, 0, 0.1);
+  color: #c2410c;
+  border-radius: 999px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  line-height: 1;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chart-pick-alert-banner.calc-pick .cpb-cancel:hover {
+  background: #f05c00;
+  color: #fff;
+}
+
 .occ-details {
   border-top: 1px dashed #e5dec9;
   padding-top: 6px;

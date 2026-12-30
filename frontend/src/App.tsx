@@ -11,7 +11,7 @@ import {
   Search,
   Star,
 } from 'lucide-react';
-import { ChartPanel } from './components/ChartPanel';
+import { ChartPanel, type CalcPickField } from './components/ChartPanel';
 import { IndicatorModal, type IndicatorPreset } from './components/IndicatorModal';
 import { RadarPage } from './components/RadarPage';
 import { CalendarPage } from './components/CalendarPage';
@@ -530,6 +530,21 @@ export function App() {
   });
   const [alertsOpen, setAlertsOpen] = useState<boolean>(false);
   const [pickAlertMode, setPickAlertMode] = useState<boolean>(false);
+  const [calcPickField, setCalcPickField] = useState<CalcPickField | null>(null);
+  const [calcPickedEvent, setCalcPickedEvent] = useState<{
+    field: CalcPickField;
+    price: number;
+    seq: number;
+  } | null>(null);
+  const handlePickCalcPrice = useCallback(
+    (price: number) => {
+      if (!calcPickField) return;
+      const field = calcPickField;
+      setCalcPickedEvent((prev) => ({ field, price, seq: (prev?.seq ?? 0) + 1 }));
+      setCalcPickField(null);
+    },
+    [calcPickField]
+  );
   const [alertPriceInput, setAlertPriceInput] = useState<string>('');
   const [alertDirInput, setAlertDirInput] = useState<'above' | 'below'>('above');
   const [alertToast, setAlertToast] = useState<{ id: string; text: string } | null>(null);
@@ -1883,6 +1898,7 @@ export function App() {
         if (indicatorModalOpen) setIndicatorModalOpen(false);
         if (alertsOpen) setAlertsOpen(false);
         setPickAlertMode(false);
+        setCalcPickField(null);
         setMeasureMode(false);
         setMeasurePts([]);
         setRrTool((prev) => (prev.pickField ? { ...prev, pickField: null } : prev));
@@ -3437,6 +3453,9 @@ export function App() {
                   alerts={alerts}
                   pickAlertMode={pickAlertMode}
                   onPickAlertPrice={(p) => handleAddAlert(p)}
+                  calcPickField={calcPickField}
+                  onPickCalcPrice={handlePickCalcPrice}
+                  onCancelCalcPick={() => setCalcPickField(null)}
                   paperPosition={
                     paperState.position && (!paperState.position.symbol || paperState.position.symbol === symbol)
                       ? paperState.position
@@ -3475,6 +3494,9 @@ export function App() {
                 alerts={alerts}
                 pickAlertMode={pickAlertMode}
                 onPickAlertPrice={(p) => handleAddAlert(p)}
+                calcPickField={calcPickField}
+                onPickCalcPrice={handlePickCalcPrice}
+                onCancelCalcPick={() => setCalcPickField(null)}
                 paperPosition={
                   paperState.position && (!paperState.position.symbol || paperState.position.symbol === symbol)
                     ? paperState.position
@@ -3538,6 +3560,9 @@ export function App() {
                   loading={secondaryLoading}
                   alerts={alerts}
                   compact
+                  calcPickField={calcPickField}
+                  onPickCalcPrice={handlePickCalcPrice}
+                  onCancelCalcPick={() => setCalcPickField(null)}
                   visible={viewMode === 'workbench' && dualChartMode}
                   layoutKey={`${viewMode}-${dualChartMode}-${chartExpanded}-${secondaryInterval}`}
                   onExportPine={(side) => openPineFromPlan(side, secondaryData, secondaryInterval)}
@@ -3851,6 +3876,9 @@ export function App() {
                 bullPlan={data?.analysis.plans?.bull_plan}
                 bearPlan={data?.analysis.plans?.bear_plan}
                 lang={lang}
+                activePickField={calcPickField}
+                onSelectPickField={setCalcPickField}
+                pickedPriceEvent={calcPickedEvent}
               />
 
               {market === 'crypto' && (

@@ -53,6 +53,8 @@ function fmtBarClock(sec: number): string {
   return mmss;
 }
 
+export type CalcPickField = 'entry' | 'stop' | 'tp1' | 'tp2';
+
 interface ChartPanelProps {
   data: AnalyzeResponse | null;
   interval: string;
@@ -66,6 +68,9 @@ interface ChartPanelProps {
   alerts?: PriceAlertItem[];
   pickAlertMode?: boolean;
   onPickAlertPrice?: (price: number) => void;
+  calcPickField?: CalcPickField | null;
+  onPickCalcPrice?: (price: number) => void;
+  onCancelCalcPick?: () => void;
   paperPosition?: PaperTradePosition | null;
   compact?: boolean;
   visible?: boolean;
@@ -182,6 +187,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   alerts = [],
   pickAlertMode = false,
   onPickAlertPrice,
+  calcPickField = null,
+  onPickCalcPrice,
+  onCancelCalcPick,
   paperPosition = null,
   compact = false,
   visible = true,
@@ -223,6 +231,14 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   const onPickAlertPriceRef = useRef(onPickAlertPrice);
   pickAlertModeRef.current = pickAlertMode;
   onPickAlertPriceRef.current = onPickAlertPrice;
+
+  const calcPickFieldRef = useRef<CalcPickField | null>(null);
+  const onPickCalcPriceRef = useRef(onPickCalcPrice);
+  calcPickFieldRef.current = calcPickField;
+  onPickCalcPriceRef.current = onPickCalcPrice;
+
+  const staticSnapRef = useRef<number[]>([]);
+  const dynamicSnapRef = useRef<number[]>([]);
 
   const rrPickRef = useRef<'entry' | 'stop' | 'target' | null>(null);
   const onPickRrRef = useRef(onPickRrPrice);
@@ -456,6 +472,10 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
         onPickRrRef.current(rounded);
         return;
       }
+      if (calcPickFieldRef.current && onPickCalcPriceRef.current) {
+        onPickCalcPriceRef.current(rounded);
+        return;
+      }
       if ((measureModeRef.current || shiftDownRef.current) && onPickMeasureRef.current) {
         const list = candlesRef.current;
         if (!list.length) return;
@@ -485,6 +505,58 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     mainEl.addEventListener('pointerdown', setMainActive, { capture: true, passive: true });
     mainEl.addEventListener('wheel', setMainActive, { capture: true, passive: true });
     mainEl.addEventListener('touchstart', setMainActive, { capture: true, passive: true });
+
+    let axisDown: { x: number; y: number; t: number } | null = null;
+    const onAxisPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      axisDown = { x: e.clientX, y: e.clientY, t: Date.now() };
+    };
+    const onAxisPointerUp = (e: PointerEvent) => {
+      const start = axisDown;
+      axisDown = null;
+      if (!start || !calcPickFieldRef.current || !onPickCalcPriceRef.current || !candleSeriesRef.current) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5 || Date.now() - start.t >= 500) return;
+      const rect = mainEl.getBoundingClientRect();
+      const relX = e.clientX - rect.left;
+      const relY = e.clientY - rect.top;
+      const axisW = Math.max(48, mainChart.priceScale('right').width());
+      if (relX < rect.width - axisW || relX > rect.width || relY < 0 || relY > rect.height) return;
+
+      const series = candleSeriesRef.current;
+      const allSnaps = [...staticSnapRef.current, ...dynamicSnapRef.current];
+      let bestPrice: number | null = null;
+      let bestDist = 7.01;
+      for (const lvl of allSnaps) {
+        if (!(lvl > 0) || !Number.isFinite(lvl)) continue;
+        const coord = series.priceToCoordinate(lvl);
+        if (coord === null || !Number.isFinite(coord)) continue;
+        const dist = Math.abs(coord - relY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestPrice = lvl;
+        }
+      }
+      let finalPrice = bestPrice;
+      if (finalPrice === null) {
+        const p = series.coordinateToPrice(relY);
+        if (typeof p !== 'number' || !Number.isFinite(p) || p <= 0) return;
+        finalPrice = p >= 100 ? Number(p.toFixed(2)) : p >= 1 ? Number(p.toFixed(3)) : Number(p.toFixed(4));
+      } else {
+        finalPrice =
+          finalPrice >= 100
+            ? Number(finalPrice.toFixed(2))
+            : finalPrice >= 1
+            ? Number(finalPrice.toFixed(3))
+            : Number(finalPrice.toFixed(4));
+      }
+      onPickCalcPriceRef.current(finalPrice);
+    };
+    const onAxisPointerCancel = () => {
+      axisDown = null;
+    };
+    mainEl.addEventListener('pointerdown', onAxisPointerDown);
+    mainEl.addEventListener('pointerup', onAxisPointerUp);
+    mainEl.addEventListener('pointercancel', onAxisPointerCancel);
     macdEl.addEventListener('pointerenter', setSubActive, { passive: true });
     macdEl.addEventListener('pointerdown', setSubActive, { capture: true, passive: true });
     macdEl.addEventListener('wheel', setSubActive, { capture: true, passive: true });
@@ -537,6 +609,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       mainEl.removeEventListener('pointerdown', setMainActive, { capture: true });
       mainEl.removeEventListener('wheel', setMainActive, { capture: true });
       mainEl.removeEventListener('touchstart', setMainActive, { capture: true });
+      mainEl.removeEventListener('pointerdown', onAxisPointerDown);
+      mainEl.removeEventListener('pointerup', onAxisPointerUp);
+      mainEl.removeEventListener('pointercancel', onAxisPointerCancel);
       macdEl.removeEventListener('pointerenter', setSubActive);
       macdEl.removeEventListener('pointerdown', setSubActive, { capture: true });
       macdEl.removeEventListener('wheel', setSubActive, { capture: true });
@@ -1411,6 +1486,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
+    dynamicSnapRef.current = [];
 
     if (!hasHudWork) return;
 
@@ -1684,6 +1760,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           const pocPrice = (bins[pocIdx].low + bins[pocIdx].high) / 2;
           const vahPrice = bins[vaHi].high;
           const valPrice = bins[vaLo].low;
+          dynamicSnapRef.current.push(pocPrice, vahPrice, valPrice);
           const yPoc = series.priceToCoordinate(pocPrice);
           const yVah = series.priceToCoordinate(vahPrice);
           const yVal = series.priceToCoordinate(valPrice);
@@ -1828,6 +1905,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
 
           drawAnchor(hiTime, swingHigh, `Fib顶 $${fmtPrice(swingHigh)}`, '#7E22CE');
           drawAnchor(loTime, swingLow, `Fib底 $${fmtPrice(swingLow)}`, '#6D28D9');
+          dynamicSnapRef.current.push(swingHigh, swingLow);
 
           const ratios: Array<0.382 | 0.5 | 0.618> = [0.382, 0.5, 0.618];
           const logHi = useLog ? Math.log(swingHigh) : 0;
@@ -1838,6 +1916,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
               : isUp
                 ? swingHigh - r * (swingHigh - swingLow)
                 : swingLow + r * (swingHigh - swingLow);
+            dynamicSnapRef.current.push(price);
             const y = series.priceToCoordinate(price);
             if (y === null) continue;
             const ny = Number(y);
@@ -2367,9 +2446,30 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   const activePlan: TradePlan | undefined =
     effPlanSide === 'bull' ? data?.analysis.plans?.bull_plan : data?.analysis.plans?.bear_plan;
 
+  useEffect(() => {
+    const pts: number[] = [];
+    const lastClose = data?.candles?.length ? data.candles[data.candles.length - 1].close : 0;
+    const spot = data?.meta?.price || lastClose;
+    if (spot > 0) pts.push(spot);
+    if (layers.dual_ma && data?.analysis?.dual_ma) {
+      const f = data.analysis.dual_ma.fast_line;
+      const s = data.analysis.dual_ma.slow_line;
+      if (f?.length && f[f.length - 1].value > 0) pts.push(f[f.length - 1].value);
+      if (s?.length && s[s.length - 1].value > 0) pts.push(s[s.length - 1].value);
+    }
+    const plan =
+      activePlanSide === 'bull' ? data?.analysis?.plans?.bull_plan : data?.analysis?.plans?.bear_plan;
+    if (plan) {
+      for (const v of [plan.entry_low, plan.entry_high, plan.stop_loss, plan.t1, plan.t2]) {
+        if (typeof v === 'number' && v > 0) pts.push(v);
+      }
+    }
+    staticSnapRef.current = pts;
+  }, [data, layers.dual_ma, activePlanSide]);
+
   const stepSec = INTERVAL_STEP_SEC[interval] || 3600;
   const lastCandle = data?.candles.length ? data.candles[data.candles.length - 1] : null;
-  const isCrosshairPick = pickAlertMode || !!rrTool?.pickField || measureMode || shiftHeld;
+  const isCrosshairPick = pickAlertMode || !!rrTool?.pickField || !!calcPickField || measureMode || shiftHeld;
 
   const activeChips: Array<{ key: keyof LayerToggles; label: string; color: string; color2?: string }> = [];
   if (layers.dual_ma && data?.analysis.dual_ma) {
@@ -2569,7 +2669,35 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           </div>
         )}
 
-        {!pickAlertMode && !rrTool?.pickField && measureMode && (
+        {!pickAlertMode && !rrTool?.pickField && calcPickField && (
+          <div className="chart-pick-alert-banner calc-pick">
+            <span>
+              {lang === 'zh'
+                ? `🎯 点击右侧价格轴或 K 线任意价位 → 填入开单计算器「${
+                    calcPickField === 'entry'
+                      ? '入场价'
+                      : calcPickField === 'stop'
+                      ? '认错价'
+                      : calcPickField === 'tp1'
+                      ? 'TP1'
+                      : 'TP2'
+                  }」(ESC 取消)`
+                : `🎯 Click right price axis or chart to fill ${calcPickField.toUpperCase()} (ESC to cancel)`}
+            </span>
+            {onCancelCalcPick && (
+              <button
+                type="button"
+                className="cpb-cancel"
+                onClick={onCancelCalcPick}
+                title={lang === 'zh' ? '取消取价' : 'Cancel'}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )}
+
+        {!pickAlertMode && !rrTool?.pickField && !calcPickField && measureMode && (
           <div className="chart-pick-alert-banner measure">
             {measurePts.length === 0
               ? '📏 测距尺模式：依次点击起点与终点测算涨跌幅与磨底天数 (ESC退出)'

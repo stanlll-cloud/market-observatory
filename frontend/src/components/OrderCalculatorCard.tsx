@@ -1,6 +1,7 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, RotateCcw } from 'lucide-react';
 import type { LangType, TradePlan } from '../types';
+import type { CalcPickField } from './ChartPanel';
 import { calcTrade } from '../utils/rrCalc';
 import {
   buildCleanedInput,
@@ -24,7 +25,17 @@ interface Props {
   bullPlan?: TradePlan | null;
   bearPlan?: TradePlan | null;
   lang: LangType;
+  activePickField?: CalcPickField | null;
+  onSelectPickField?: (field: CalcPickField | null) => void;
+  pickedPriceEvent?: { field: CalcPickField; price: number; seq: number } | null;
 }
+
+const PICK_FIELD_LABELS: Record<CalcPickField, { zh: string; en: string }> = {
+  entry: { zh: '入场价', en: 'Entry' },
+  stop: { zh: '认错价', en: 'Stop' },
+  tp1: { zh: 'TP1', en: 'TP1' },
+  tp2: { zh: 'TP2', en: 'TP2' },
+};
 
 export const OrderCalculatorCard = memo(function OrderCalculatorCard({
   symbol,
@@ -32,10 +43,15 @@ export const OrderCalculatorCard = memo(function OrderCalculatorCard({
   bullPlan,
   bearPlan,
   lang,
+  activePickField = null,
+  onSelectPickField,
+  pickedPriceEvent = null,
 }: Props) {
   const isZh = lang === 'zh';
   const [form, setForm] = useState<OrderCalcState>(() => loadOrderCalcState());
   const [copied, setCopied] = useState(false);
+  const [justFilledField, setJustFilledField] = useState<CalcPickField | null>(null);
+  const lastPickedSeqRef = useRef<number>(0);
 
   useEffect(() => {
     saveOrderCalcState(form);
@@ -44,6 +60,19 @@ export const OrderCalculatorCard = memo(function OrderCalculatorCard({
   useEffect(() => {
     setCopied(false);
   }, [form]);
+
+  useEffect(() => {
+    if (!pickedPriceEvent || pickedPriceEvent.seq === lastPickedSeqRef.current) return;
+    lastPickedSeqRef.current = pickedPriceEvent.seq;
+    const nextVal = formatEditablePrice(pickedPriceEvent.price);
+    if (!nextVal) return;
+    setForm((prev) => ({ ...prev, [pickedPriceEvent.field]: nextVal }));
+    setJustFilledField(pickedPriceEvent.field);
+    const timer = window.setTimeout(() => {
+      setJustFilledField((cur) => (cur === pickedPriceEvent.field ? null : cur));
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [pickedPriceEvent]);
 
   const cleaned = useMemo(() => buildCleanedInput(form), [form]);
 
@@ -154,45 +183,111 @@ export const OrderCalculatorCard = memo(function OrderCalculatorCard({
       </div>
 
       <div className="occ-grid">
-        <label className="occ-field">
-          <span>{isZh ? '入场价' : 'Entry'}</span>
+        <label
+          className={`occ-field${activePickField === 'entry' ? ' picking' : ''}${justFilledField === 'entry' ? ' just-filled' : ''}`}
+        >
+          <span>
+            {isZh ? '入场价' : 'Entry'}
+            {activePickField === 'entry' && (
+              <button
+                type="button"
+                className="occ-pick-pill"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSelectPickField?.(null);
+                }}
+              >
+                🎯点轴
+              </button>
+            )}
+          </span>
           <input
             name="occ_entry"
             inputMode="decimal"
             value={form.entry}
+            onFocus={() => onSelectPickField?.('entry')}
             onChange={(e) => updateField('entry', e.target.value)}
             placeholder="1500"
           />
         </label>
-        <label className={`occ-field ${!cleaned.stop ? 'req-missing' : ''}`}>
+        <label
+          className={`occ-field ${!cleaned.stop ? 'req-missing' : ''}${activePickField === 'stop' ? ' picking' : ''}${justFilledField === 'stop' ? ' just-filled' : ''}`}
+        >
           <span>
             {isZh ? '认错价' : 'Stop'}
             <em className="occ-req">{isZh ? '必填' : '*'}</em>
+            {activePickField === 'stop' && (
+              <button
+                type="button"
+                className="occ-pick-pill"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSelectPickField?.(null);
+                }}
+              >
+                🎯点轴
+              </button>
+            )}
           </span>
           <input
             name="occ_stop"
             inputMode="decimal"
             value={form.stop}
+            onFocus={() => onSelectPickField?.('stop')}
             onChange={(e) => updateField('stop', e.target.value)}
             placeholder={isZh ? '必填' : 'Required'}
           />
         </label>
-        <label className="occ-field">
-          <span>TP1</span>
+        <label
+          className={`occ-field${activePickField === 'tp1' ? ' picking' : ''}${justFilledField === 'tp1' ? ' just-filled' : ''}`}
+        >
+          <span>
+            TP1
+            {activePickField === 'tp1' && (
+              <button
+                type="button"
+                className="occ-pick-pill"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSelectPickField?.(null);
+                }}
+              >
+                🎯点轴
+              </button>
+            )}
+          </span>
           <input
             name="occ_tp1"
             inputMode="decimal"
             value={form.tp1}
+            onFocus={() => onSelectPickField?.('tp1')}
             onChange={(e) => updateField('tp1', e.target.value)}
             placeholder="1570"
           />
         </label>
-        <label className="occ-field">
-          <span>{isZh ? 'TP2 (可空)' : 'TP2 (opt)'}</span>
+        <label
+          className={`occ-field${activePickField === 'tp2' ? ' picking' : ''}${justFilledField === 'tp2' ? ' just-filled' : ''}`}
+        >
+          <span>
+            {isZh ? 'TP2 (可空)' : 'TP2 (opt)'}
+            {activePickField === 'tp2' && (
+              <button
+                type="button"
+                className="occ-pick-pill"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSelectPickField?.(null);
+                }}
+              >
+                🎯点轴
+              </button>
+            )}
+          </span>
           <input
             name="occ_tp2"
             inputMode="decimal"
             value={form.tp2}
+            onFocus={() => onSelectPickField?.('tp2')}
             onChange={(e) => updateField('tp2', e.target.value)}
             placeholder={isZh ? '可留空' : 'Optional'}
           />
@@ -203,6 +298,7 @@ export const OrderCalculatorCard = memo(function OrderCalculatorCard({
             name="occ_margin"
             inputMode="decimal"
             value={form.margin}
+            onFocus={() => onSelectPickField?.(null)}
             onChange={(e) => updateField('margin', e.target.value)}
             placeholder="100"
           />
@@ -213,6 +309,7 @@ export const OrderCalculatorCard = memo(function OrderCalculatorCard({
             name="occ_leverage"
             inputMode="decimal"
             value={form.leverage}
+            onFocus={() => onSelectPickField?.(null)}
             onChange={(e) => updateField('leverage', e.target.value)}
             placeholder="3"
           />
@@ -223,6 +320,7 @@ export const OrderCalculatorCard = memo(function OrderCalculatorCard({
             name="occ_equity"
             inputMode="decimal"
             value={form.equity}
+            onFocus={() => onSelectPickField?.(null)}
             onChange={(e) => updateField('equity', e.target.value)}
             placeholder="1000"
           />
@@ -233,11 +331,20 @@ export const OrderCalculatorCard = memo(function OrderCalculatorCard({
             name="occ_riskPct"
             inputMode="decimal"
             value={form.riskPct}
+            onFocus={() => onSelectPickField?.(null)}
             onChange={(e) => updateField('riskPct', e.target.value)}
             placeholder="1"
           />
         </label>
       </div>
+
+      {activePickField && (
+        <div className="occ-pick-hint">
+          {isZh
+            ? `已选中「${PICK_FIELD_LABELS[activePickField].zh}」：直接点盘面右侧价格轴或 K 线即可填入（ESC 取消）`
+            : `Selected ${PICK_FIELD_LABELS[activePickField].en}: click right axis or chart to fill (ESC to cancel)`}
+        </div>
+      )}
 
       <details className="occ-details">
         <summary>{isZh ? '费率与其他设置' : 'Fees & settings'}</summary>
