@@ -17,6 +17,7 @@ import { RadarPage } from './components/RadarPage';
 import { CalendarPage } from './components/CalendarPage';
 import { EtfPlanPage } from './components/EtfPlanPage';
 import { CalculatorPage } from './components/CalculatorPage';
+import { OrderCalculatorPage } from './components/OrderCalculatorPage';
 import { OptionsChainPage } from './components/OptionsChainPage';
 import { LiquidationCard } from './components/LiquidationCard';
 import { DirectionScorecardCard } from './components/DirectionScorecardCard';
@@ -177,6 +178,7 @@ export function App() {
     if (v === 'etf_plan') return 'etf_plan';
     if (v === 'options_chain') return 'options_chain';
     if (v === 'calculator') return 'calculator';
+    if (v === 'order_calc') return 'order_calc';
     return 'workbench';
   });
   const [radarData, setRadarData] = useState<RadarResponse | null>(null);
@@ -1674,6 +1676,14 @@ export function App() {
       },
       {
         kind: 'action',
+        id: 'act:order_calc',
+        title: '📐 打开开单计算器（开单前盈亏比）',
+        sub: '扣手续费/资金费、认错价必填、建议最大保证金与爆仓价估算',
+        badge: '试算',
+        run: () => switchViewMode('order_calc'),
+      },
+      {
+        kind: 'action',
         id: 'act:dual',
         title: dualChartMode ? '🪟 关闭双图联动' : '🪟 开启多周期双图联动',
         sub: '左右并排同时看小周期买点与大周期趋势',
@@ -2014,6 +2024,13 @@ export function App() {
             >
               <span>{lang === 'zh' ? '仓位计算' : 'Calc'}</span>
             </button>
+            <button
+              type="button"
+              className={`vs-btn order-calc ${viewMode === 'order_calc' ? 'active' : ''}`}
+              onClick={() => switchViewMode('order_calc')}
+            >
+              <span>{lang === 'zh' ? '开单计算器' : 'Order Calc'}</span>
+            </button>
           </div>
         </div>
 
@@ -2258,6 +2275,14 @@ export function App() {
         <CalculatorPage
           lang={lang}
           currentMarket={market}
+          currentSymbol={symbol}
+          currentPrice={data?.meta.price || 0}
+          onBackToWorkbench={() => switchViewMode('workbench')}
+        />
+      )}
+      {viewMode === 'order_calc' && (
+        <OrderCalculatorPage
+          lang={lang}
           currentSymbol={symbol}
           currentPrice={data?.meta.price || 0}
           onBackToWorkbench={() => switchViewMode('workbench')}
@@ -4234,6 +4259,20 @@ export function App() {
                 <small>{lang === 'zh' ? '以损定仓与盈亏比' : 'Risk & position size'}</small>
               </span>
             </button>
+            <button
+              type="button"
+              className={`mms-item ${viewMode === 'order_calc' ? 'active' : ''}`}
+              onClick={() => {
+                switchViewMode('order_calc');
+                setMobileMoreOpen(false);
+              }}
+            >
+              <span className="mms-ico">📐</span>
+              <span className="mms-text">
+                <b>{lang === 'zh' ? '开单计算器' : 'Order Calc'}</b>
+                <small>{lang === 'zh' ? '盈亏比与仓位试算' : 'RR & sizing check'}</small>
+              </span>
+            </button>
           </div>
         </>
       )}
@@ -4296,7 +4335,8 @@ export function App() {
             viewMode === 'radar' ||
             viewMode === 'calendar' ||
             viewMode === 'etf_plan' ||
-            viewMode === 'calculator'
+            viewMode === 'calculator' ||
+            viewMode === 'order_calc'
               ? 'active'
               : ''
           }`}

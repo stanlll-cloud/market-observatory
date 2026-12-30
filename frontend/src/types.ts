@@ -799,7 +799,7 @@ export interface RadarResponse {
   ts: number;
 }
 
-export type ViewMode = 'workbench' | 'radar' | 'calendar' | 'etf_plan' | 'calculator' | 'options_chain';
+export type ViewMode = 'workbench' | 'radar' | 'calendar' | 'etf_plan' | 'calculator' | 'order_calc' | 'options_chain';
 
 export interface OptionsChainUnderlying {
   symbol: string;
