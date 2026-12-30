@@ -1,29 +1,16 @@
 import React from 'react';
-import type { LangType, TradePlan, UnifiedDecision } from '../types';
+import type { LangType, UnifiedDecision } from '../types';
 
 interface Props {
   decision?: UnifiedDecision | null;
-  bullPlan?: TradePlan | null;
-  bearPlan?: TradePlan | null;
   interval: string;
   lang: LangType;
-  onExportPine?: (side: 'bull' | 'bear') => void;
 }
-
-const fmtPrice = (v: number) => {
-  if (!v) return '-';
-  if (v >= 1000) return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  if (v >= 1) return v.toFixed(2);
-  return v.toFixed(4);
-};
 
 export const UnifiedDecisionCard: React.FC<Props> = ({
   decision,
-  bullPlan,
-  bearPlan,
   interval,
   lang,
-  onExportPine,
 }) => {
   if (!decision) return null;
   const isZh = lang === 'zh';
@@ -43,9 +30,6 @@ export const UnifiedDecisionCard: React.FC<Props> = ({
 
   const act = actionMeta[decision.action] || actionMeta.WAIT;
   const rg = rgMeta[decision.risk_gate] || rgMeta.NO_GO;
-  const selectedPlan =
-    decision.plan_side === 'bull' ? bullPlan : decision.plan_side === 'bear' ? bearPlan : null;
-  const isPreview = decision.plan_status === 'preview';
 
   return (
     <div className={`panel-card ud-card ${act.cls}`}>
@@ -92,43 +76,6 @@ export const UnifiedDecisionCard: React.FC<Props> = ({
           </div>
         ))}
       </div>
-
-      {selectedPlan && decision.plan_side && (
-        <div className={`ud-plan-box ${isPreview ? 'preview' : decision.plan_side}`}>
-          <div className="ud-plan-head">
-            <span>
-              {isPreview ? (isZh ? '预案 · 未触发' : 'Preview · Inactive') : decision.plan_side === 'bull' ? (isZh ? '允许做多计划' : 'Long Plan') : isZh ? '允许做空计划' : 'Short Plan'}
-            </span>
-            {onExportPine && (
-              <button
-                type="button"
-                className="ud-pine-btn"
-                onClick={() => onExportPine(decision.plan_side!)}
-              >
-                TV Pine
-              </button>
-            )}
-          </div>
-          <div className="ud-plan-grid">
-            <div>
-              <span>{isZh ? '入场区' : 'Entry'}</span>
-              <b>
-                {fmtPrice(selectedPlan.entry_low)} - {fmtPrice(selectedPlan.entry_high)}
-              </b>
-            </div>
-            <div>
-              <span>{isZh ? '止损' : 'SL'}</span>
-              <b className="bear">{fmtPrice(selectedPlan.stop_loss)}</b>
-            </div>
-            <div>
-              <span>T1 / T2</span>
-              <b className="bull">
-                {fmtPrice(selectedPlan.t1)} / {fmtPrice(selectedPlan.t2)}
-              </b>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

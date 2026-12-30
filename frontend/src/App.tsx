@@ -23,7 +23,7 @@ import { LiquidationCard } from './components/LiquidationCard';
 import { DirectionScorecardCard } from './components/DirectionScorecardCard';
 import { MaBacktestCard } from './components/MaBacktestCard';
 import { UnifiedDecisionCard } from './components/UnifiedDecisionCard';
-import { UserPositionCard } from './components/UserPositionCard';
+import { OrderCalculatorCard } from './components/OrderCalculatorCard';
 import { DerivativesFlowCard } from './components/DerivativesFlowCard';
 import { PineExportModal } from './components/PineExportModal';
 import type { PineExportParams } from './utils/pineExport';
@@ -233,7 +233,7 @@ export function App() {
   const [derivData, setDerivData] = useState<DerivativesFlowResponse | null>(null);
   const [derivLoading, setDerivLoading] = useState<boolean>(false);
   const [showLiqOnChart, setShowLiqOnChart] = useState<boolean>(true);
-  const [userPositions, setUserPositions] = useState<Record<string, UserPositionLine>>(() => {
+  const [userPositions] = useState<Record<string, UserPositionLine>>(() => {
     try {
       const saved = localStorage.getItem('obs_user_positions_v1');
       const parsed = saved ? JSON.parse(saved) : {};
@@ -567,7 +567,7 @@ export function App() {
     tradesCount: 0,
     position: null,
   };
-  const [paperOpen, setPaperOpen] = useState<boolean>(false);
+  const [paperOpen] = useState<boolean>(false);
   const [paperState, setPaperState] = useState<PaperTradeState>(() => {
     try {
       const saved = localStorage.getItem('obs_paper_state_v1');
@@ -2749,42 +2749,6 @@ export function App() {
               >
                 {lang === 'zh' ? '盈亏尺' : 'R:R'}
               </button>
-              <button
-                type="button"
-                className={`pro-tool-btn ${measureMode || measurePts.length > 0 ? 'active' : ''}`}
-                onClick={() => {
-                  if (measureMode || measurePts.length > 0) {
-                    setMeasureMode(false);
-                    setMeasurePts([]);
-                  } else {
-                    setPickAlertMode(false);
-                    setMeasureMode(true);
-                  }
-                }}
-                title={lang === 'zh' ? '测距尺 (或按住 Shift 直接点击K线两处)' : 'Measure (or Shift+Click)'}
-              >
-                {lang === 'zh' ? '测距' : 'Measure'}
-              </button>
-              <button
-                type="button"
-                className="pro-tool-btn"
-                onClick={() => {
-                  setCmdKOpen(true);
-                  setCmdKQuery('');
-                  setCmdKIdx(0);
-                }}
-                title={lang === 'zh' ? '⌘K 快速搜索标的/切换周期 · ↑↓ 方向键极速翻票' : '⌘K Command Palette'}
-              >
-                ⌘K {lang === 'zh' ? '秒切' : 'Jump'}
-              </button>
-              <button
-                type="button"
-                className={`pro-tool-btn paper-btn ${paperOpen ? 'active' : ''}`}
-                onClick={() => setPaperOpen((v) => !v)}
-                title={lang === 'zh' ? 'K线回放 / 实时模拟交易练习' : 'Replay Paper Trading'}
-              >
-                {lang === 'zh' ? '模拟练手' : 'Paper'}
-              </button>
             </div>
           </div>
 
@@ -3877,27 +3841,16 @@ export function App() {
             <>
               <UnifiedDecisionCard
                 decision={data?.analysis.decision}
-                bullPlan={data?.analysis.plans?.bull_plan}
-                bearPlan={data?.analysis.plans?.bear_plan}
                 interval={interval}
                 lang={lang}
-                onExportPine={(side) => openPineFromPlan(side)}
               />
 
-              <UserPositionCard
+              <OrderCalculatorCard
                 symbol={symbol}
                 currentPrice={data?.meta.price || (data?.candles.length ? data.candles[data.candles.length - 1].close : 0)}
-                position={userPositions[`${market}:${symbol}`] || null}
+                bullPlan={data?.analysis.plans?.bull_plan}
+                bearPlan={data?.analysis.plans?.bear_plan}
                 lang={lang}
-                onSave={(pos) => {
-                  const key = `${market}:${symbol}`;
-                  setUserPositions((prev) => {
-                    const next = { ...prev };
-                    if (pos) next[key] = pos;
-                    else delete next[key];
-                    return next;
-                  });
-                }}
               />
 
               {market === 'crypto' && (
