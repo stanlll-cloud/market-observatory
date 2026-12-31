@@ -2547,7 +2547,7 @@ export function App() {
               <div className="sh-avatar">{symbol.slice(0, 1)}</div>
               <div>
                 <div className="sh-title">
-                  <span>{data?.meta.symbol || symbol}</span>
+                  <span>{symbol}</span>
                   <span className="mobile-switch-hint">
                     {lang === 'zh' ? '切换 ▾' : 'Switch ▾'}
                   </span>
@@ -2559,7 +2559,9 @@ export function App() {
                   />
                 </div>
                 <div className="sh-sub">
-                  {data?.meta.name || symbol} · {data?.meta.exchange || market.toUpperCase()}
+                  {data?.meta.symbol === symbol
+                    ? `${data.meta.name || symbol} · ${data.meta.exchange || market.toUpperCase()}`
+                    : `${favMeta[symbol]?.name || symbol} · ${favMeta[symbol]?.exchange || market.toUpperCase()}`}
                 </div>
               </div>
             </div>
@@ -3315,7 +3317,20 @@ export function App() {
 
           {/* 全部指标图层、双均线参数与常用组合均已整合至顶部工具栏「fx 指标」库 */}
 
-          {errorMsg && <div className="error-banner">{errorMsg}</div>}
+          {errorMsg && (
+            <div className="error-banner">
+              <span>{errorMsg}</span>
+              {favorites.includes(symbol) && (
+                <button
+                  type="button"
+                  className="eb-unfav-btn"
+                  onClick={(e) => toggleFavorite(symbol, e)}
+                >
+                  {lang === 'zh' ? `从自选移除 ${symbol}` : `Unstar ${symbol}`}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* 宏观 ETF 资金流向 & 防插针指引条 */}
           {layers.macro && macroData && (

@@ -800,6 +800,7 @@ CRYPTO_CATALOG = [
     {"symbol": "BNBUSDT", "name": "币安币 BNB", "exchange": "Binance", "sector": "主流核心", "sector_en": "Core", "alias": "bnb binance 币安币"},
     {"symbol": "XRPUSDT", "name": "瑞波币 XRP", "exchange": "Binance", "sector": "主流核心", "sector_en": "Core", "alias": "xrp ripple 瑞波"},
     {"symbol": "SUIUSDT", "name": "Sui", "exchange": "Binance", "sector": "高弹公链", "sector_en": "Alt L1", "alias": "sui"},
+    {"symbol": "HYPEUSDT", "name": "Hyperliquid HYPE", "exchange": "Binance", "sector": "高弹公链", "sector_en": "Alt L1", "alias": "hype hyp hyperliquid 超级流动"},
     {"symbol": "AVAXUSDT", "name": "雪崩 Avalanche", "exchange": "Binance", "sector": "高弹公链", "sector_en": "Alt L1", "alias": "avax avalanche 雪崩"},
     {"symbol": "ADAUSDT", "name": "艾达币 Cardano", "exchange": "Binance", "sector": "高弹公链", "sector_en": "Alt L1", "alias": "ada cardano 艾达"},
     {"symbol": "TONUSDT", "name": "Toncoin", "exchange": "Binance", "sector": "高弹公链", "sector_en": "Alt L1", "alias": "ton telegram"},
@@ -889,6 +890,61 @@ COMMODITY_CATALOG = [
 ]
 
 
+async def _fetch_binance_usdt_catalog() -> Dict[str, Dict[str, str]]:
+    """拉取并缓存币安现货 + U本位永续全量 TRADING USDT 交易对（6小时 TTL）。"""
+    ckey = "binance:usdt_catalog"
+    hit = cache.get(ckey, ttl_override=21600)
+    if hit is not None:
+        return hit
+
+    async def _fetch_spot() -> List[Dict[str, Any]]:
+        for url in (
+            "https://api.binance.com/api/v3/exchangeInfo",
+            "https://data-api.binance.vision/api/v3/exchangeInfo",
+        ):
+            try:
+                data = await _http_get_json(url, params={"permissions": "SPOT"})
+                syms = data.get("symbols") or []
+                if syms:
+                    return syms
+            except Exception:
+                continue
+        return []
+
+    async def _fetch_fapi() -> List[Dict[str, Any]]:
+        try:
+            data = await _http_get_json("https://fapi.binance.com/fapi/v1/exchangeInfo")
+            return data.get("symbols") or []
+        except Exception:
+            return []
+
+    spot_res, fapi_res = await asyncio.gather(_fetch_spot(), _fetch_fapi(), return_exceptions=True)
+    catalog: Dict[str, Dict[str, str]] = {}
+
+    if isinstance(spot_res, list):
+        for s in spot_res:
+            if s.get("status") == "TRADING" and s.get("quoteAsset") == "USDT":
+                sym = str(s.get("symbol") or "").upper()
+                base = str(s.get("baseAsset") or "").upper()
+                if sym and base:
+                    catalog[sym] = {"symbol": sym, "base": base, "exchange": "Binance"}
+
+    if isinstance(fapi_res, list):
+        for s in fapi_res:
+            if s.get("status") == "TRADING" and s.get("quoteAsset") == "USDT":
+                sym = str(s.get("symbol") or "").upper()
+                base = str(s.get("baseAsset") or "").upper()
+                if sym and base and sym not in catalog:
+                    catalog[sym] = {"symbol": sym, "base": base, "exchange": "Binance Futures"}
+
+    if catalog:
+        cache.set(ckey, catalog)
+        return catalog
+
+    stale = cache.get_stale(ckey)
+    return stale if isinstance(stale, dict) else {}
+
+
 async def search_symbols(market: str, query: str = "") -> List[Dict]:
     if market == "crypto":
         pool = CRYPTO_CATALOG
@@ -924,11 +980,41 @@ async def search_symbols(market: str, query: str = "") -> List[Dict]:
         if q in x["symbol"].lower() or q in x["name"].lower() or q in x["alias"].lower() or q in x["sector"].lower()
     ]
 
-    # Crypto 兜底：用户输入了任意字母代码（如 WIF、TON）直接拼成 *USDT
-    q_clean = re.sub(r"[\s/_:\-]+", "", q)
+    # Crypto：结合币安现货 + 合约全量真实交易对做前缀/包含联想，避免硬拼不存在的代码
+    q_clean = re.sub(r"[\s/_:\-]+", "", q).upper()
     if market == "crypto" and q_clean and q_clean.isascii() and q_clean.isalnum():
         cand = normalize_crypto_symbol(q_clean)
-        if cand and not any(m["symbol"] == cand for m in matched):
+        live_catalog = await _fetch_binance_usdt_catalog()
+        if live_catalog:
+            existing_syms = {m["symbol"] for m in matched}
+            ranked: List[tuple] = []
+            for sym, info in live_catalog.items():
+                if sym in existing_syms:
+                    continue
+                base = info["base"]
+                if base == q_clean or sym == cand:
+                    rank = 0
+                elif base.startswith(q_clean):
+                    rank = 1
+                elif q_clean in base or q_clean in sym:
+                    rank = 2
+                else:
+                    continue
+                ranked.append((rank, len(base), sym, info))
+            ranked.sort(key=lambda t: (t[0], t[1], t[2]))
+            for _, _, sym, info in ranked[:15]:
+                exch = info["exchange"]
+                is_fut = exch == "Binance Futures"
+                matched.append({
+                    "symbol": sym,
+                    "market": "crypto",
+                    "name": f"{info['base']}/USDT ({'合约' if is_fut else '现货'})",
+                    "exchange": exch,
+                    "sector": "币安合约" if is_fut else "币安现货",
+                    "sector_en": "Binance Futures" if is_fut else "Binance Spot",
+                })
+        elif cand and not any(m["symbol"] == cand for m in matched):
+            # 仅在全量清单暂时拉取失败时保留自定义兜底
             matched.append({
                 "symbol": cand,
                 "market": "crypto",
