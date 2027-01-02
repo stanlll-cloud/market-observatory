@@ -284,14 +284,25 @@ export function App() {
     segments: false,
     centers: false,
     signals: false,
-    projection: false,
+    projection: true,
     fractals: false,
   };
 
   const [layers, setLayers] = useState<LayerToggles>(() => {
     try {
       const saved = localStorage.getItem('obs_chart_layers_v3');
-      if (saved) return { ...DEFAULT_LAYERS, ...JSON.parse(saved) };
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<LayerToggles>;
+        if (!localStorage.getItem('obs_proj_restore_v1')) {
+          parsed.projection = true;
+          try {
+            localStorage.setItem('obs_proj_restore_v1', '1');
+          } catch {
+            // ignore storage errors
+          }
+        }
+        return { ...DEFAULT_LAYERS, ...parsed };
+      }
     } catch {
       // ignore storage errors
     }

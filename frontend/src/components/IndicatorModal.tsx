@@ -383,6 +383,16 @@ export const IndicatorModal: React.FC<IndicatorModalProps> = ({
         keywords: 'chanlun signals 背驰 买卖点',
       },
       {
+        key: 'projection',
+        group: 'structure',
+        titleZh: '价格预测虚线',
+        titleEn: 'Trend Projection Paths',
+        descZh: '多/空条件推演走势虚线（主目标路径 + 破位失效路径）',
+        descEn: 'Conditional primary & invalidation dashed trajectory paths',
+        color: '#00A866',
+        keywords: 'projection 路径 预测 虚线 走势',
+      },
+      {
         key: 'fractals',
         group: 'structure',
         titleZh: '顶底分型箭头',

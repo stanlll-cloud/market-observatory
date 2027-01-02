@@ -12,6 +12,7 @@ import {
   type ISeriesApi,
   type IPriceLine,
   type UTCTimestamp,
+  type Logical,
   type SeriesMarker,
   type Time,
 } from 'lightweight-charts';
@@ -1471,6 +1472,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       layers.fvg ||
       layers.vpvr ||
       layers.fib ||
+      layers.projection ||
       Boolean(rrTool?.enabled && rrTool.entry > 0) ||
       Boolean(measurePts && measurePts.length > 0);
 
@@ -1947,6 +1949,91 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
     }
 
+    // 1.8 Conditional Trend Projection Dashed Paths (drawn on HUD canvas to preserve 1:1 sub-chart logical alignment)
+    if (layers.projection && candles.length >= 2) {
+      const projPlan =
+        activePlanSide === 'bull'
+          ? data?.analysis.plans?.bull_plan
+          : data?.analysis.plans?.bear_plan;
+      const paths = projPlan?.projection_paths;
+      if (paths && (paths.primary?.length >= 2 || paths.secondary?.length >= 2)) {
+        const lastCandleTime = candles[candles.length - 1].time;
+        const barStep = Math.max(
+          60,
+          candles[candles.length - 1].time - candles[candles.length - 2].time
+        ) || INTERVAL_STEP_SEC[interval] || 3600;
+        const axisW = Math.max(52, mainChart.priceScale('right').width());
+        const clipW = Math.max(40, cssW - axisW);
+        const tsScale = mainChart.timeScale();
+        const isBullProj = activePlanSide === 'bull';
+
+        const mapPts = (arr: Array<{ time: number; value: number }> | undefined) => {
+          if (!arr?.length) return [];
+          const mapped: Array<{ x: number; y: number }> = [];
+          for (const pt of arr) {
+            if (!Number.isFinite(pt.value) || pt.value <= 0) continue;
+            const offsetBars = (pt.time - lastCandleTime) / barStep;
+            const x = tsScale.logicalToCoordinate((candles.length - 1 + offsetBars) as Logical);
+            const y = series.priceToCoordinate(pt.value);
+            if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+            mapped.push({ x: Number(x), y: Number(y) });
+          }
+          return mapped;
+        };
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, clipW, cssH);
+        ctx.clip();
+
+        const secondaryPts = mapPts(paths.secondary);
+        if (secondaryPts.length >= 2) {
+          ctx.save();
+          ctx.setLineDash([3, 4]);
+          ctx.strokeStyle = isBullProj ? 'rgba(14, 143, 91, 0.72)' : 'rgba(217, 56, 41, 0.72)';
+          ctx.lineWidth = 1.4;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(secondaryPts[0].x, secondaryPts[0].y);
+          for (let i = 1; i < secondaryPts.length; i++) {
+            ctx.lineTo(secondaryPts[i].x, secondaryPts[i].y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const primaryPts = mapPts(paths.primary);
+        if (primaryPts.length >= 2) {
+          ctx.save();
+          ctx.setLineDash([6, 4]);
+          ctx.strokeStyle = isBullProj ? '#D93829' : '#0E8F5B';
+          ctx.lineWidth = 2.0;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(primaryPts[0].x, primaryPts[0].y);
+          for (let i = 1; i < primaryPts.length; i++) {
+            ctx.lineTo(primaryPts[i].x, primaryPts[i].y);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = isBullProj ? '#D93829' : '#0E8F5B';
+          ctx.strokeStyle = '#FCF9F2';
+          ctx.lineWidth = 1.2;
+          for (let i = 1; i < primaryPts.length; i++) {
+            ctx.beginPath();
+            ctx.arc(primaryPts[i].x, primaryPts[i].y, 2.7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+    }
+
     // 2. TradingView Long/Short Risk-Reward Ruler Box
     if (rrTool?.enabled && rrTool.entry > 0 && rrTool.stop > 0 && rrTool.target > 0) {
       const yEntry = series.priceToCoordinate(rrTool.entry);
@@ -2152,7 +2239,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     for (const p of pendingFvgLabels) {
       drawPill(p.text, p.x, p.y, p.fg, p.bg, p.border, p.alignRight);
     }
-  }, [data, interval, layers.dual_ma, layers.vpvr, layers.fvg, layers.bull_band, layers.fib, compact, rrTool, measurePts, lang]);
+  }, [data, interval, layers.dual_ma, layers.vpvr, layers.fvg, layers.bull_band, layers.fib, layers.projection, activePlanSide, compact, rrTool, measurePts, lang]);
 
   // Schedule HUD Canvas redraws on zoom/pan/scale/data updates
   useEffect(() => {
@@ -2495,6 +2582,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   if (layers.fvg) activeChips.push({ key: 'fvg', label: 'FVG', color: '#B91C1C' });
   if (layers.absorption) activeChips.push({ key: 'absorption', label: lang === 'zh' ? '吸筹扫损' : 'Absorb', color: '#D93829' });
   if (layers.fib) activeChips.push({ key: 'fib', label: 'Fib', color: '#7E22CE' });
+  if (layers.projection) activeChips.push({ key: 'projection', label: lang === 'zh' ? '预测路径' : 'Projection', color: '#D93829', color2: '#0E8F5B' });
   if (layers.compare) activeChips.push({ key: 'compare', label: `vs ${compareSymbol}`, color: '#7E22CE' });
   if (layers.strokes) activeChips.push({ key: 'strokes', label: lang === 'zh' ? '笔' : 'Strokes', color: '#BE185D' });
   if (layers.centers) activeChips.push({ key: 'centers', label: lang === 'zh' ? '中枢' : 'Centers', color: '#0E8F5B' });
