@@ -23,6 +23,8 @@ import type {
   DerivativesFlowResponse,
   LayerToggles,
   LangType,
+  ManualChannel,
+  ManualChannelPoint,
   MeasurePoint,
   PaperTradePosition,
   PriceAlertItem,
@@ -72,6 +74,12 @@ interface ChartPanelProps {
   calcPickField?: CalcPickField | null;
   onPickCalcPrice?: (price: number) => void;
   onCancelCalcPick?: () => void;
+  manualChannel?: ManualChannel | null;
+  channelDrawMode?: boolean;
+  channelDrawPts?: ManualChannelPoint[];
+  onPickChannelPoint?: (pt: ManualChannelPoint) => void;
+  onCancelChannelDraw?: () => void;
+  onClearManualChannel?: () => void;
   paperPosition?: PaperTradePosition | null;
   compact?: boolean;
   visible?: boolean;
@@ -191,6 +199,12 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   calcPickField = null,
   onPickCalcPrice,
   onCancelCalcPick,
+  manualChannel = null,
+  channelDrawMode = false,
+  channelDrawPts = [],
+  onPickChannelPoint,
+  onCancelChannelDraw,
+  onClearManualChannel,
   paperPosition = null,
   compact = false,
   visible = true,
@@ -238,6 +252,12 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   calcPickFieldRef.current = calcPickField;
   onPickCalcPriceRef.current = onPickCalcPrice;
 
+  const channelDrawModeRef = useRef<boolean>(false);
+  const onPickChannelPointRef = useRef(onPickChannelPoint);
+  const channelHoverRef = useRef<{ logical: number; price: number } | null>(null);
+  channelDrawModeRef.current = channelDrawMode;
+  onPickChannelPointRef.current = onPickChannelPoint;
+
   const staticSnapRef = useRef<number[]>([]);
   const dynamicSnapRef = useRef<number[]>([]);
 
@@ -253,6 +273,8 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
 
   const candlesRef = useRef<Candle[]>([]);
   candlesRef.current = data?.candles || [];
+  const intervalRef = useRef<string>(interval);
+  intervalRef.current = interval;
 
   const shiftDownRef = useRef<boolean>(false);
   const [shiftHeld, setShiftHeld] = useState<boolean>(false);
@@ -475,6 +497,31 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
       if (calcPickFieldRef.current && onPickCalcPriceRef.current) {
         onPickCalcPriceRef.current(rounded);
+        return;
+      }
+      if (channelDrawModeRef.current && onPickChannelPointRef.current) {
+        const list = candlesRef.current;
+        if (!list.length) return;
+        const lastIdx = list.length - 1;
+        const lastBar = list[lastIdx];
+        const barStep =
+          list.length >= 2
+            ? Math.max(60, lastBar.time - list[lastIdx - 1].time)
+            : INTERVAL_STEP_SEC[intervalRef.current] || 3600;
+        let ptTime: number;
+        if (typeof param.time === 'number' && Number.isFinite(param.time)) {
+          ptTime = param.time;
+        } else if (typeof param.logical === 'number' && Number.isFinite(param.logical)) {
+          const lIdx = Math.round(param.logical);
+          if (lIdx >= 0 && lIdx <= lastIdx) {
+            ptTime = list[lIdx].time;
+          } else {
+            ptTime = Math.round(lastBar.time + (param.logical - lastIdx) * barStep);
+          }
+        } else {
+          ptTime = lastBar.time;
+        }
+        onPickChannelPointRef.current({ time: ptTime, price: rounded });
         return;
       }
       if ((measureModeRef.current || shiftDownRef.current) && onPickMeasureRef.current) {
@@ -1473,6 +1520,9 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       layers.vpvr ||
       layers.fib ||
       layers.projection ||
+      layers.channel ||
+      Boolean(manualChannel) ||
+      channelDrawMode ||
       Boolean(rrTool?.enabled && rrTool.entry > 0) ||
       Boolean(measurePts && measurePts.length > 0);
 
@@ -1508,6 +1558,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     const pendingFvgLabels: PillCall[] = [];
     const pendingVpvrLabels: PillCall[] = [];
     const pendingFibLabels: PillCall[] = [];
+    const pendingChannelLabels: PillCall[] = [];
 
     const drawPill = (text: string, x: number, y: number, fg: string, bg: string, border: string, alignRight = false) => {
       ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
@@ -2034,6 +2085,331 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
       }
     }
 
+    // 1.9 Dual-Mode Parallel Trend Channels (Auto Regression + Manual 3-Point Draw)
+    if (candles.length >= 2 && (layers.channel || manualChannel || channelDrawMode)) {
+      const lastIdx = candles.length - 1;
+      const lastClose = candles[lastIdx].close;
+      const barStep =
+        candles.length >= 2
+          ? Math.max(60, candles[lastIdx].time - candles[lastIdx - 1].time)
+          : INTERVAL_STEP_SEC[interval] || 3600;
+      const tsScale = mainChart.timeScale();
+      const axisW = Math.max(52, mainChart.priceScale('right').width());
+      const plotW = Math.max(40, cssW - axisW);
+
+      const timeToLogical = (t: number): number => {
+        if (t <= candles[0].time) {
+          return (t - candles[0].time) / barStep;
+        }
+        if (t >= candles[lastIdx].time) {
+          return lastIdx + (t - candles[lastIdx].time) / barStep;
+        }
+        let lo = 0;
+        let hi = lastIdx;
+        while (lo + 1 < hi) {
+          const mid = (lo + hi) >> 1;
+          if (candles[mid].time <= t) lo = mid;
+          else hi = mid;
+        }
+        const span = Math.max(1, candles[hi].time - candles[lo].time);
+        return lo + (t - candles[lo].time) / span;
+      };
+
+      const drawParallelChannel = (
+        startL: number,
+        endL: number,
+        upperAt: (l: number) => number,
+        lowerAt: (l: number) => number,
+        fillStyle: string,
+        railColor: string,
+        labelPrefix: string,
+        isPreview = false
+      ) => {
+        const x1 = tsScale.logicalToCoordinate(startL as Logical);
+        const x2 = tsScale.logicalToCoordinate(endL as Logical);
+        const yU1 = series.priceToCoordinate(upperAt(startL));
+        const yU2 = series.priceToCoordinate(upperAt(endL));
+        const yL1 = series.priceToCoordinate(lowerAt(startL));
+        const yL2 = series.priceToCoordinate(lowerAt(endL));
+        if (
+          x1 === null ||
+          x2 === null ||
+          yU1 === null ||
+          yU2 === null ||
+          yL1 === null ||
+          yL2 === null
+        ) {
+          return;
+        }
+        const nx1 = Number(x1);
+        const nx2 = Number(x2);
+        const nyU1 = Number(yU1);
+        const nyU2 = Number(yU2);
+        const nyL1 = Number(yL1);
+        const nyL2 = Number(yL2);
+        const nyM1 = (nyU1 + nyL1) / 2;
+        const nyM2 = (nyU2 + nyL2) / 2;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, plotW, cssH);
+        ctx.clip();
+
+        // Translucent warm yellow fill
+        ctx.fillStyle = fillStyle;
+        ctx.beginPath();
+        ctx.moveTo(nx1, nyU1);
+        ctx.lineTo(nx2, nyU2);
+        ctx.lineTo(nx2, nyL2);
+        ctx.lineTo(nx1, nyL1);
+        ctx.closePath();
+        ctx.fill();
+
+        // Upper & Lower solid rails
+        ctx.strokeStyle = railColor;
+        ctx.lineWidth = isPreview ? 1.3 : 1.7;
+        ctx.setLineDash(isPreview ? [5, 3] : []);
+        ctx.beginPath();
+        ctx.moveTo(nx1, nyU1);
+        ctx.lineTo(nx2, nyU2);
+        ctx.moveTo(nx1, nyL1);
+        ctx.lineTo(nx2, nyL2);
+        ctx.stroke();
+
+        // Dashed midline
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = isPreview ? 'rgba(37, 99, 235, 0.55)' : 'rgba(29, 78, 216, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(nx1, nyM1);
+        ctx.lineTo(nx2, nyM2);
+        ctx.stroke();
+
+        ctx.restore();
+
+        if (isPreview) return;
+
+        const uNow = upperAt(lastIdx);
+        const lNow = lowerAt(lastIdx);
+        const mNow = (uNow + lNow) / 2;
+        const hiNow = Math.max(uNow, lNow);
+        const loNow = Math.min(uNow, lNow);
+        if (hiNow > 0) dynamicSnapRef.current.push(hiNow);
+        if (loNow > 0) dynamicSnapRef.current.push(loNow);
+        if (mNow > 0) dynamicSnapRef.current.push(mNow);
+
+        const yHiNow = series.priceToCoordinate(hiNow);
+        const yLoNow = series.priceToCoordinate(loNow);
+        const lblX = Math.max(120, plotW - 6);
+        if (!compact && cssW >= 460) {
+          if (yHiNow !== null && yHiNow > 10 && yHiNow < cssH - 10) {
+            pendingChannelLabels.push({
+              text: `${labelPrefix}上轨 $${fmtPrice(hiNow)}`,
+              x: lblX,
+              y: Number(yHiNow),
+              fg: '#1D4ED8',
+              bg: 'rgba(254, 249, 195, 0.92)',
+              border: 'rgba(37, 99, 235, 0.45)',
+              alignRight: true,
+            });
+          }
+          if (yLoNow !== null && yLoNow > 10 && yLoNow < cssH - 10) {
+            pendingChannelLabels.push({
+              text: `${labelPrefix}下轨 $${fmtPrice(loNow)}`,
+              x: lblX,
+              y: Number(yLoNow),
+              fg: '#1D4ED8',
+              bg: 'rgba(254, 249, 195, 0.92)',
+              border: 'rgba(37, 99, 235, 0.45)',
+              alignRight: true,
+            });
+          }
+        }
+
+        // Breach marker on latest candle if price closes outside rails
+        if (lastClose < loNow || lastClose > hiNow) {
+          const lastX = tsScale.logicalToCoordinate(lastIdx as Logical);
+          const lastY = series.priceToCoordinate(lastClose);
+          if (lastX !== null && lastY !== null && Number(lastX) <= plotW - 4) {
+            const isDown = lastClose < loNow;
+            ctx.save();
+            ctx.strokeStyle = isDown ? '#0E8F5B' : '#D93829';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(Number(lastX), Number(lastY), 7, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+            pendingChannelLabels.push({
+              text: isDown ? `${labelPrefix}跌破下轨` : `${labelPrefix}突破上轨`,
+              x: Math.min(plotW - 6, Number(lastX) + 10),
+              y: Number(lastY) + (isDown ? 14 : -14),
+              fg: '#FFFFFF',
+              bg: isDown ? '#0E8F5B' : '#D93829',
+              border: isDown ? '#065F46' : '#991B1B',
+            });
+          }
+        }
+      };
+
+      // A. Auto Regression Parallel Channel (visible range, max 120 bars)
+      if (layers.channel && candles.length >= 20) {
+        const range = tsScale.getVisibleLogicalRange();
+        const rawFrom = Math.max(0, Math.floor(range?.from ?? Math.max(0, lastIdx - 90)));
+        const rawTo = Math.min(lastIdx, Math.ceil(range?.to ?? lastIdx));
+        let visStart = rawTo - rawFrom >= 19 ? rawFrom : Math.max(0, lastIdx - 90);
+        const visEnd = rawTo - rawFrom >= 19 ? rawTo : lastIdx;
+        if (visEnd - visStart + 1 > 120) {
+          visStart = visEnd - 119;
+        }
+        const n = visEnd - visStart + 1;
+        if (n >= 20) {
+          let sumX = 0;
+          let sumY = 0;
+          let sumXX = 0;
+          let sumXY = 0;
+          for (let i = 0; i < n; i++) {
+            const c = candles[visStart + i];
+            const y = (c.high + c.low) / 2;
+            sumX += i;
+            sumY += y;
+            sumXX += i * i;
+            sumXY += i * y;
+          }
+          const denom = n * sumXX - sumX * sumX;
+          if (Math.abs(denom) > 1e-9) {
+            const m = (n * sumXY - sumX * sumY) / denom;
+            const bMid = (sumY - m * sumX) / n;
+            const resHi: number[] = [];
+            const resLo: number[] = [];
+            for (let i = 0; i < n; i++) {
+              const c = candles[visStart + i];
+              const base = m * i + bMid;
+              resHi.push(c.high - base);
+              resLo.push(c.low - base);
+            }
+            resHi.sort((a, b) => a - b);
+            resLo.sort((a, b) => a - b);
+            const hiIdx = n < 25 ? Math.max(0, n - 2) : Math.min(n - 1, Math.floor(n * 0.96));
+            const loIdx = n < 25 ? Math.min(n - 1, 1) : Math.max(0, Math.floor(n * 0.04));
+            const upperOff = resHi[hiIdx];
+            const lowerOff = resLo[loIdx];
+            if (upperOff > lowerOff) {
+              drawParallelChannel(
+                visStart,
+                Math.max(visEnd, lastIdx) + 12,
+                (l) => m * (l - visStart) + bMid + upperOff,
+                (l) => m * (l - visStart) + bMid + lowerOff,
+                'rgba(250, 204, 21, 0.13)',
+                'rgba(37, 99, 235, 0.85)',
+                '通道'
+              );
+            }
+          }
+        }
+      }
+
+      // B. Manual 3-Point Saved Parallel Channel
+      if (manualChannel && !channelDrawMode) {
+        const x1 = timeToLogical(manualChannel.p1.time);
+        const x2 = timeToLogical(manualChannel.p2.time);
+        const x3 = timeToLogical(manualChannel.p3.time);
+        if (Math.abs(x2 - x1) >= 0.01) {
+          const slope = (manualChannel.p2.price - manualChannel.p1.price) / (x2 - x1);
+          const base = (l: number) => manualChannel.p1.price + slope * (l - x1);
+          const offset = manualChannel.p3.price - base(x3);
+          const startL = Math.min(x1, x2, x3);
+          const endL = Math.max(x1, x2, x3, lastIdx) + 12;
+          drawParallelChannel(
+            startL,
+            endL,
+            (l) => base(l) + Math.max(0, offset),
+            (l) => base(l) + Math.min(0, offset),
+            'rgba(250, 204, 21, 0.17)',
+            '#1D4ED8',
+            '手画'
+          );
+        }
+        // Anchor dots for P1/P2/P3
+        for (const pt of [manualChannel.p1, manualChannel.p2, manualChannel.p3]) {
+          const px = tsScale.logicalToCoordinate(timeToLogical(pt.time) as Logical);
+          const py = series.priceToCoordinate(pt.price);
+          if (px !== null && py !== null && Number(px) <= plotW) {
+            ctx.save();
+            ctx.fillStyle = '#1D4ED8';
+            ctx.strokeStyle = '#FCF9F2';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(Number(px), Number(py), 3.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      // C. In-progress 3-point interactive drawing preview
+      if (channelDrawMode && channelDrawPts.length > 0) {
+        const hover = channelHoverRef.current;
+        const p1 = channelDrawPts[0];
+        const l1 = timeToLogical(p1.time);
+        const x1 = tsScale.logicalToCoordinate(l1 as Logical);
+        const y1 = series.priceToCoordinate(p1.price);
+
+        if (channelDrawPts.length === 1 && hover && x1 !== null && y1 !== null) {
+          const hx = tsScale.logicalToCoordinate(hover.logical as Logical);
+          const hy = series.priceToCoordinate(hover.price);
+          if (hx !== null && hy !== null) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, plotW, cssH);
+            ctx.clip();
+            ctx.setLineDash([5, 4]);
+            ctx.strokeStyle = '#1D4ED8';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(Number(x1), Number(y1));
+            ctx.lineTo(Number(hx), Number(hy));
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else if (channelDrawPts.length === 2) {
+          const p2 = channelDrawPts[1];
+          const l2 = timeToLogical(p2.time);
+          if (Math.abs(l2 - l1) >= 0.01 && hover) {
+            const slope = (p2.price - p1.price) / (l2 - l1);
+            const base = (l: number) => p1.price + slope * (l - l1);
+            const offset = hover.price - base(hover.logical);
+            drawParallelChannel(
+              Math.min(l1, l2, hover.logical),
+              Math.max(l1, l2, hover.logical, lastIdx) + 10,
+              (l) => base(l) + Math.max(0, offset),
+              (l) => base(l) + Math.min(0, offset),
+              'rgba(250, 204, 21, 0.14)',
+              '#2563EB',
+              '预览',
+              true
+            );
+          }
+        }
+
+        for (const pt of channelDrawPts) {
+          const px = tsScale.logicalToCoordinate(timeToLogical(pt.time) as Logical);
+          const py = series.priceToCoordinate(pt.price);
+          if (px !== null && py !== null && Number(px) <= plotW) {
+            ctx.save();
+            ctx.fillStyle = '#F05C00';
+            ctx.strokeStyle = '#FCF9F2';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(Number(px), Number(py), 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
     // 2. TradingView Long/Short Risk-Reward Ruler Box
     if (rrTool?.enabled && rrTool.entry > 0 && rrTool.stop > 0 && rrTool.target > 0) {
       const yEntry = series.priceToCoordinate(rrTool.entry);
@@ -2239,7 +2615,10 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
     for (const p of pendingFvgLabels) {
       drawPill(p.text, p.x, p.y, p.fg, p.bg, p.border, p.alignRight);
     }
-  }, [data, interval, layers.dual_ma, layers.vpvr, layers.fvg, layers.bull_band, layers.fib, layers.projection, activePlanSide, compact, rrTool, measurePts, lang]);
+    for (const p of pendingChannelLabels) {
+      drawPill(p.text, p.x, p.y, p.fg, p.bg, p.border, p.alignRight);
+    }
+  }, [data, interval, layers.dual_ma, layers.vpvr, layers.fvg, layers.bull_band, layers.fib, layers.projection, layers.channel, activePlanSide, manualChannel, channelDrawMode, channelDrawPts, compact, rrTool, measurePts, lang]);
 
   // Schedule HUD Canvas redraws on zoom/pan/scale/data updates
   useEffect(() => {
@@ -2260,6 +2639,18 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
 
     const onRange = () => scheduleDraw();
     const onPointerMove = (e: PointerEvent) => {
+      if (channelDrawModeRef.current && candleSeriesRef.current) {
+        const rect = container.getBoundingClientRect();
+        const relX = e.clientX - rect.left;
+        const relY = e.clientY - rect.top;
+        const logical = mainChart.timeScale().coordinateToLogical(relX);
+        const price = candleSeriesRef.current.coordinateToPrice(relY);
+        if (logical !== null && price !== null && Number.isFinite(logical) && Number.isFinite(price) && price > 0) {
+          channelHoverRef.current = { logical: Number(logical), price: Number(price) };
+          scheduleDraw();
+          return;
+        }
+      }
       if (e.buttons !== 0) scheduleDraw();
     };
     mainChart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
@@ -2556,7 +2947,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
 
   const stepSec = INTERVAL_STEP_SEC[interval] || 3600;
   const lastCandle = data?.candles.length ? data.candles[data.candles.length - 1] : null;
-  const isCrosshairPick = pickAlertMode || !!rrTool?.pickField || !!calcPickField || measureMode || shiftHeld;
+  const isCrosshairPick = pickAlertMode || !!rrTool?.pickField || !!calcPickField || channelDrawMode || measureMode || shiftHeld;
 
   const activeChips: Array<{ key: keyof LayerToggles; label: string; color: string; color2?: string }> = [];
   if (layers.dual_ma && data?.analysis.dual_ma) {
@@ -2583,6 +2974,7 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
   if (layers.absorption) activeChips.push({ key: 'absorption', label: lang === 'zh' ? '吸筹扫损' : 'Absorb', color: '#D93829' });
   if (layers.fib) activeChips.push({ key: 'fib', label: 'Fib', color: '#7E22CE' });
   if (layers.projection) activeChips.push({ key: 'projection', label: lang === 'zh' ? '预测路径' : 'Projection', color: '#D93829', color2: '#0E8F5B' });
+  if (layers.channel) activeChips.push({ key: 'channel', label: lang === 'zh' ? '自动通道' : 'Auto Ch', color: '#2563EB', color2: '#FACC15' });
   if (layers.compare) activeChips.push({ key: 'compare', label: `vs ${compareSymbol}`, color: '#7E22CE' });
   if (layers.strokes) activeChips.push({ key: 'strokes', label: lang === 'zh' ? '笔' : 'Strokes', color: '#BE185D' });
   if (layers.centers) activeChips.push({ key: 'centers', label: lang === 'zh' ? '中枢' : 'Centers', color: '#0E8F5B' });
@@ -2725,6 +3117,23 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
                 )}
               </span>
             ))}
+            {manualChannel && (
+              <span className="cip-chip">
+                <i className="cip-dot" style={{ background: '#1D4ED8' }} />
+                <i className="cip-dot" style={{ background: '#FACC15', border: '1px solid #A16207' }} />
+                <span>{lang === 'zh' ? '手画通道' : 'Manual Ch'}</span>
+                {onClearManualChannel && (
+                  <button
+                    type="button"
+                    className="cip-x"
+                    onClick={onClearManualChannel}
+                    title={lang === 'zh' ? '清除手画通道' : 'Clear manual channel'}
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            )}
             {onOpenIndicators && (
               <button
                 type="button"
@@ -2785,7 +3194,29 @@ const ChartPanelInner: React.FC<ChartPanelProps> = ({
           </div>
         )}
 
-        {!pickAlertMode && !rrTool?.pickField && !calcPickField && measureMode && (
+        {!pickAlertMode && !rrTool?.pickField && !calcPickField && channelDrawMode && (
+          <div className="chart-pick-alert-banner calc-pick">
+            <span>
+              {channelDrawPts.length === 0
+                ? '📐 画平行通道 (1/3)：点击趋势线起点（如第 1 个低点/高点）· ESC 退出'
+                : channelDrawPts.length === 1
+                ? '📐 画平行通道 (2/3)：点击趋势线第 2 点确定斜率'
+                : '📐 画平行通道 (3/3)：点击对侧高/低点确定通道宽度'}
+            </span>
+            {onCancelChannelDraw && (
+              <button
+                type="button"
+                className="cpb-cancel"
+                onClick={onCancelChannelDraw}
+                title={lang === 'zh' ? '取消画通道' : 'Cancel'}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )}
+
+        {!pickAlertMode && !rrTool?.pickField && !calcPickField && !channelDrawMode && measureMode && (
           <div className="chart-pick-alert-banner measure">
             {measurePts.length === 0
               ? '📏 测距尺模式：依次点击起点与终点测算涨跌幅与磨底天数 (ESC退出)'

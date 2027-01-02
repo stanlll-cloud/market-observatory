@@ -39,6 +39,8 @@ import type {
   MaAlertRule,
   MaAlertsResponse,
   MacroIntelResponse,
+  ManualChannel,
+  ManualChannelPoint,
   MarketType,
   MeasurePoint,
   PaperTradeState,
@@ -279,6 +281,7 @@ export function App() {
     deduct: true,
     compare: false,
     fib: false,
+    channel: false,
     regime: true,
     strokes: false,
     segments: false,
@@ -352,6 +355,7 @@ export function App() {
         fvg: false,
         absorption: false,
         fib: false,
+        channel: false,
         strokes: false,
         segments: false,
         centers: false,
@@ -383,6 +387,7 @@ export function App() {
         fvg: false,
         absorption: false,
         fib: true,
+        channel: false,
         strokes: false,
         segments: false,
         centers: false,
@@ -466,6 +471,7 @@ export function App() {
         deduct: false,
         compare: false,
         fib: false,
+        channel: false,
         regime: false,
         plan: false,
         strokes: false,
@@ -541,6 +547,54 @@ export function App() {
   });
   const [alertsOpen, setAlertsOpen] = useState<boolean>(false);
   const [pickAlertMode, setPickAlertMode] = useState<boolean>(false);
+  const [manualChannels, setManualChannels] = useState<Record<string, ManualChannel>>(() => {
+    try {
+      const saved = localStorage.getItem('obs_manual_channels_v1');
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('obs_manual_channels_v1', JSON.stringify(manualChannels));
+    } catch {
+      // ignore storage errors
+    }
+  }, [manualChannels]);
+  const [channelDrawMode, setChannelDrawMode] = useState<boolean>(false);
+  const [channelDrawPts, setChannelDrawPts] = useState<ManualChannelPoint[]>([]);
+  const channelKey = `${market}:${symbol}:${interval}`;
+  useEffect(() => {
+    setChannelDrawMode(false);
+    setChannelDrawPts([]);
+  }, [market, symbol, interval]);
+  const handlePickChannelPoint = useCallback(
+    (pt: ManualChannelPoint) => {
+      setChannelDrawPts((prev) => {
+        const next = [...prev, pt];
+        if (next.length >= 3) {
+          setManualChannels((all) => ({
+            ...all,
+            [channelKey]: { p1: next[0], p2: next[1], p3: next[2] },
+          }));
+          setChannelDrawMode(false);
+          return [];
+        }
+        return next;
+      });
+    },
+    [channelKey]
+  );
+  const handleClearManualChannel = useCallback(() => {
+    setManualChannels((all) => {
+      if (!(channelKey in all)) return all;
+      const next = { ...all };
+      delete next[channelKey];
+      return next;
+    });
+  }, [channelKey]);
   const [calcPickField, setCalcPickField] = useState<CalcPickField | null>(null);
   const [calcPickedEvent, setCalcPickedEvent] = useState<{
     field: CalcPickField;
@@ -1910,6 +1964,8 @@ export function App() {
         if (alertsOpen) setAlertsOpen(false);
         setPickAlertMode(false);
         setCalcPickField(null);
+        setChannelDrawMode(false);
+        setChannelDrawPts([]);
         setMeasureMode(false);
         setMeasurePts([]);
         setRrTool((prev) => (prev.pickField ? { ...prev, pickField: null } : prev));
@@ -2778,6 +2834,34 @@ export function App() {
               >
                 {lang === 'zh' ? '盈亏尺' : 'R:R'}
               </button>
+              <button
+                type="button"
+                className={`pro-tool-btn ${channelDrawMode || manualChannels[channelKey] ? 'active' : ''}`}
+                onClick={() => {
+                  if (channelDrawMode) {
+                    setChannelDrawMode(false);
+                    setChannelDrawPts([]);
+                  } else {
+                    setPickAlertMode(false);
+                    setCalcPickField(null);
+                    setChannelDrawPts([]);
+                    setChannelDrawMode(true);
+                  }
+                }}
+                title={lang === 'zh' ? '三点手画平行趋势通道（按币种+周期记忆）' : 'Draw 3-point parallel channel'}
+              >
+                {lang === 'zh' ? (channelDrawMode ? '取消画线' : '画通道') : channelDrawMode ? 'Cancel' : 'Channel'}
+              </button>
+              {manualChannels[channelKey] && !channelDrawMode && (
+                <button
+                  type="button"
+                  className="pro-tool-btn"
+                  onClick={handleClearManualChannel}
+                  title={lang === 'zh' ? '清除当前图上的手画通道' : 'Clear manual channel'}
+                >
+                  {lang === 'zh' ? '清通道' : 'Clear Ch'}
+                </button>
+              )}
             </div>
           </div>
 
@@ -3482,6 +3566,15 @@ export function App() {
                   calcPickField={calcPickField}
                   onPickCalcPrice={handlePickCalcPrice}
                   onCancelCalcPick={() => setCalcPickField(null)}
+                  manualChannel={manualChannels[channelKey] || null}
+                  channelDrawMode={channelDrawMode}
+                  channelDrawPts={channelDrawPts}
+                  onPickChannelPoint={handlePickChannelPoint}
+                  onCancelChannelDraw={() => {
+                    setChannelDrawMode(false);
+                    setChannelDrawPts([]);
+                  }}
+                  onClearManualChannel={handleClearManualChannel}
                   paperPosition={
                     paperState.position && (!paperState.position.symbol || paperState.position.symbol === symbol)
                       ? paperState.position
@@ -3523,6 +3616,15 @@ export function App() {
                 calcPickField={calcPickField}
                 onPickCalcPrice={handlePickCalcPrice}
                 onCancelCalcPick={() => setCalcPickField(null)}
+                manualChannel={manualChannels[channelKey] || null}
+                channelDrawMode={channelDrawMode}
+                channelDrawPts={channelDrawPts}
+                onPickChannelPoint={handlePickChannelPoint}
+                onCancelChannelDraw={() => {
+                  setChannelDrawMode(false);
+                  setChannelDrawPts([]);
+                }}
+                onClearManualChannel={handleClearManualChannel}
                 paperPosition={
                   paperState.position && (!paperState.position.symbol || paperState.position.symbol === symbol)
                     ? paperState.position
@@ -3589,6 +3691,15 @@ export function App() {
                   calcPickField={calcPickField}
                   onPickCalcPrice={handlePickCalcPrice}
                   onCancelCalcPick={() => setCalcPickField(null)}
+                  manualChannel={manualChannels[channelKey] || null}
+                  channelDrawMode={channelDrawMode}
+                  channelDrawPts={channelDrawPts}
+                  onPickChannelPoint={handlePickChannelPoint}
+                  onCancelChannelDraw={() => {
+                    setChannelDrawMode(false);
+                    setChannelDrawPts([]);
+                  }}
+                  onClearManualChannel={handleClearManualChannel}
                   visible={viewMode === 'workbench' && dualChartMode}
                   layoutKey={`${viewMode}-${dualChartMode}-${chartExpanded}-${secondaryInterval}`}
                   onExportPine={(side) => openPineFromPlan(side, secondaryData, secondaryInterval)}

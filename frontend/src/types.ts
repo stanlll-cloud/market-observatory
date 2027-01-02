@@ -1053,6 +1053,7 @@ export interface LayerToggles {
   deduct: boolean;
   compare: boolean;
   fib: boolean;
+  channel: boolean;
   regime: boolean;
   strokes: boolean;
   segments: boolean;
@@ -1060,6 +1061,17 @@ export interface LayerToggles {
   signals: boolean;
   projection: boolean;
   fractals: boolean;
+}
+
+export interface ManualChannelPoint {
+  time: number;
+  price: number;
+}
+
+export interface ManualChannel {
+  p1: ManualChannelPoint;
+  p2: ManualChannelPoint;
+  p3: ManualChannelPoint;
 }
 
 export interface EtfLinePoint {

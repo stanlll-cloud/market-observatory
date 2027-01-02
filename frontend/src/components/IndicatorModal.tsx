@@ -393,6 +393,16 @@ export const IndicatorModal: React.FC<IndicatorModalProps> = ({
         keywords: 'projection 路径 预测 虚线 走势',
       },
       {
+        key: 'channel',
+        group: 'structure',
+        titleZh: '自动平行通道',
+        titleEn: 'Auto Parallel Channel',
+        descZh: '按当前视野自动拟合上/中/下轨平行趋势通道，向右延伸并标注破位',
+        descEn: 'Auto-fitted visible-range parallel trend channel with midline & right extension',
+        color: '#2563EB',
+        keywords: 'channel 通道 平行通道 趋势线 轨道',
+      },
+      {
         key: 'fractals',
         group: 'structure',
         titleZh: '顶底分型箭头',
