@@ -2783,6 +2783,59 @@ export function App() {
               </span>
             </button>
 
+            <button
+              type="button"
+              className={`btn-six-ma-toggle ${layers.channel ? 'active' : ''}`}
+              onClick={() => toggleLayer('channel')}
+              title={
+                lang === 'zh'
+                  ? '一键开启/关闭当前视野自动平行趋势通道（淡黄填充 + 上/中/下轨）'
+                  : 'Toggle auto-fitted parallel trend channel'
+              }
+            >
+              <span>
+                {layers.channel
+                  ? lang === 'zh'
+                    ? '📐 自动通道·开'
+                    : '📐 Auto Ch'
+                  : lang === 'zh'
+                  ? '自动通道'
+                  : 'Auto Ch'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`btn-six-ma-toggle ${channelDrawMode || manualChannels[channelKey] ? 'active' : ''}`}
+              onClick={() => {
+                if (channelDrawMode) {
+                  setChannelDrawMode(false);
+                  setChannelDrawPts([]);
+                } else {
+                  setPickAlertMode(false);
+                  setCalcPickField(null);
+                  setChannelDrawPts([]);
+                  setChannelDrawMode(true);
+                }
+              }}
+              title={lang === 'zh' ? '三点手画平行趋势通道（按币种+周期记忆）' : 'Draw 3-point parallel channel'}
+            >
+              <span>
+                {lang === 'zh' ? (channelDrawMode ? '取消画线' : '画通道') : channelDrawMode ? 'Cancel' : 'Channel'}
+              </span>
+            </button>
+
+            {manualChannels[channelKey] && !channelDrawMode && (
+              <button
+                type="button"
+                className="btn-six-ma-toggle"
+                onClick={handleClearManualChannel}
+                title={lang === 'zh' ? '清除当前图上的手画通道' : 'Clear manual channel'}
+              >
+                <span>{lang === 'zh' ? '清通道' : 'Clear Ch'}</span>
+              </button>
+            )}
+
             <div className="pro-tools-group">
               <button
                 type="button"
@@ -2834,34 +2887,6 @@ export function App() {
               >
                 {lang === 'zh' ? '盈亏尺' : 'R:R'}
               </button>
-              <button
-                type="button"
-                className={`pro-tool-btn ${channelDrawMode || manualChannels[channelKey] ? 'active' : ''}`}
-                onClick={() => {
-                  if (channelDrawMode) {
-                    setChannelDrawMode(false);
-                    setChannelDrawPts([]);
-                  } else {
-                    setPickAlertMode(false);
-                    setCalcPickField(null);
-                    setChannelDrawPts([]);
-                    setChannelDrawMode(true);
-                  }
-                }}
-                title={lang === 'zh' ? '三点手画平行趋势通道（按币种+周期记忆）' : 'Draw 3-point parallel channel'}
-              >
-                {lang === 'zh' ? (channelDrawMode ? '取消画线' : '画通道') : channelDrawMode ? 'Cancel' : 'Channel'}
-              </button>
-              {manualChannels[channelKey] && !channelDrawMode && (
-                <button
-                  type="button"
-                  className="pro-tool-btn"
-                  onClick={handleClearManualChannel}
-                  title={lang === 'zh' ? '清除当前图上的手画通道' : 'Clear manual channel'}
-                >
-                  {lang === 'zh' ? '清通道' : 'Clear Ch'}
-                </button>
-              )}
             </div>
           </div>
 
